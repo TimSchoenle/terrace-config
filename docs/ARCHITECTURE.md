@@ -32,6 +32,7 @@ checked against every render.
 spec/     the format, the conformance corpus and its rendered goldens, and the Helm vocabulary
 rust/     the Rust implementation: loader, producer, derive macro, fuzz targets
 java/     the Java implementations: annotations, processor, core, loader, Spring Boot, Gradle plugin
+describe/ terrace-describe, the interface a library describes its configuration through; its own workspace and tag
 cli/      terrace-contract, the shared toolchain; its own Cargo workspace, depending on no implementation
 docs/     cross-language documents, this one included
 ```

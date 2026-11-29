@@ -20,6 +20,22 @@
         }
       ]
     },
+    "describe": {
+      "release-type": "rust",
+      "package-name": "terrace-describe",
+      "changelog-path": "CHANGELOG.md",
+      "draft": false,
+      "prerelease": false,
+      "draft-pull-request": true,
+      "component": "terrace-describe",
+      "include-component-in-tag": true,
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "README.md"
+        }
+      ]
+    },
     "cli": {
       "release-type": "rust",
       "package-name": "terrace-contract",

@@ -10,12 +10,12 @@ codecov:
   require_ci_to_pass: true
   notify:
     wait_for_ci: true
-    # Two coverage uploads on every commit, from the `coverage-rust` matrix in ci.yml: one for
-    # `rust/`, one for `cli/`. `coverage-java` uploads a third only when `java/` changed, so it
+    # Three coverage uploads on every commit, from the `coverage-rust` matrix in ci.yml: `rust/`,
+    # `cli/` and `describe/`. `coverage-java` uploads a fourth only when `java/` changed, so it
     # cannot count here: on a Rust-only commit Codecov would wait for an upload that never comes.
     # `wait_for_ci` still holds the statuses until the Java job has finished when it does run.
     # Test results are a separate report type and do not count towards this.
-    after_n_builds: 2
+    after_n_builds: 3
 
 coverage:
   precision: 2
@@ -62,6 +62,7 @@ flags:
     paths:
       - rust/
       - cli/
+      - describe/
   java:
     paths:
       - java/
@@ -76,6 +77,12 @@ component_management:
     - component_id: terrace_config_macros
       name: terrace-config-macros
       paths: ['rust/macros/**']
+    - component_id: terrace_describe
+      name: terrace-describe
+      paths: ['describe/src/**']
+    - component_id: terrace_describe_macros
+      name: terrace-describe-macros
+      paths: ['describe/macros/**']
     - component_id: terrace_contract
       name: terrace-contract
       paths: ['cli/src/**']

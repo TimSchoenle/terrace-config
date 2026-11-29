@@ -4,7 +4,7 @@ name: release-please
 # accumulating every conventional commit since the last tag; merging it writes `CHANGELOG.md`,
 # bumps `Cargo.toml`/`Cargo.lock`, tags the repository and publishes the GitHub release.
 #
-# Two packages, and they are released differently on purpose.
+# The packages are released differently on purpose.
 #
 # `terrace-config`, the root, publishes nothing: it sets `publish = false` and is consumed as a
 # tagged git dependency, so the tag *is* the artefact. Its tags are `v<version>`, unchanged.
@@ -16,13 +16,17 @@ name: release-please
 # and their checksums keylessly, and builds the multi-architecture image from those same bytes.
 # Nothing goes to crates.io from either.
 #
+# `terrace-describe`, in `describe/`, is the interface other libraries implement. Every crate in a
+# build has to name the same one of its tags (`terrace-describe-v<version>`), so its release pull
+# request is opened as a draft, which `auto-merge-release-please.yml` skips: a person releases it.
+#
 # The version the README advertises is not maintained here. `generate.yaml` re-renders
 # `.github/templates/README.md.hbs` on every pull request from the version in `Cargo.toml`, so
 # the release pull request, which is the commit that changes that version, carries the updated
 # `README.md` with it, rather than leaving the install snippet pointing at the previous tag.
 #
 # Each package gets its own release pull request, and every one of them rewrites a line of the
-# three-line `.release-please-manifest.json`, so merging one conflicts any other open release
+# `.release-please-manifest.json`, so merging one conflicts any other open release
 # pull request that edits an adjacent line. `release-please` only re-pushes a release branch when
 # the pull request's title or notes change, so without `always-update` in the config a release
 # pull request whose notes are unchanged stays cut from a stale `main` and cannot be merged.

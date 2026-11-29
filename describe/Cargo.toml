@@ -1,0 +1,67 @@
+# A workspace of its own: it is released on its own tag, so that a `terrace-config` release does not
+# move the types other libraries implement.
+[workspace]
+members = ["macros"]
+
+[package]
+name = "terrace-describe"
+version = "1.0.0"
+edition = "2024"
+authors = ["Tim Schönle"]
+license = "MIT"
+description = "The stable interface a library describes its configuration through, for terrace-config."
+repository = "https://github.com/TimSchoenle/terrace-config"
+readme = "README.md"
+keywords = ["configuration", "schema", "documentation", "derive"]
+categories = ["config"]
+rust-version = "1.94"
+# Distributed as a git dependency, like `terrace-config`. `publish = false` prevents an accidental
+# `cargo publish`.
+publish = false
+
+[dependencies]
+# `Reload` is published inside terrace-config's schema document, so it serialises here.
+serde = { version = "1", features = ["derive"] }
+# `Condition` compares fields with JSON values.
+serde_json = "1"
+terrace-describe-macros = { version = "1.0.0", path = "macros" }
+
+[lints]
+workspace = true
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+# Covers the crate root, every module, every exported item, and every public struct field. That
+# makes `rustdoc::missing_crate_level_docs` redundant, so it is absent below.
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+# `#[expect(…, reason = "…")]`, never a bare `#[allow(…)]`: an `allow` goes on silently
+# forever, an `expect` warns the moment its claim stops holding.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+multiple_crate_versions = "allow"
+# Both are already in `pedantic`. Named again so the next reader knows they are deliberate
+# rather than swept in with the group, and so dropping `pedantic` would not drop them.
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+# An identifier written outside backticks renders as prose and stops being searchable.
+doc_markdown = "warn"
+# The missing blank line after the summary, which turns the whole comment into the index entry.
+too_long_first_doc_paragraph = "warn"
+doc_link_with_quotes = "warn"
+doc_broken_link = "warn"
+doc_include_without_cfg = "warn"
+must_use_candidate = "allow"
+
+[workspace.lints.rustdoc]
+# A broken intra-doc link renders as literal `[`Foo`]` text, invisible to anyone reading the
+# rendered page, and this crate's doc comments are the artefact being reused.
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "warn"
+unescaped_backticks = "warn"

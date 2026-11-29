@@ -133,8 +133,8 @@ jobs:
   # needs no environment and no secret. `.github/codecov.yml` decides what the Codecov statuses
   # check.
   #
-  # One entry per Cargo workspace: `cli/` is a workspace of its own, so `--workspace` from `rust/`
-  # never reaches it. `cli`'s default features are all of its features, so `--all-features` runs
+  # One entry per Cargo workspace: `cli/` and `describe/` are workspaces of their own, so
+  # `--workspace` from `rust/` never reaches them. `cli`'s default features are all of its features, so `--all-features` runs
   # the same tests as the `cli` job's `cargo test`.
   coverage-rust:
     name: coverage (${{ matrix.workspace }})
@@ -146,7 +146,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        workspace: [rust, cli]
+        workspace: [rust, cli, describe]
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -459,6 +459,10 @@ jobs:
         with:
           command: check
           manifest-path: rust/Cargo.toml
+      - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
+        with:
+          command: check
+          manifest-path: describe/Cargo.toml
       # `cli/` is a second workspace and a second dependency tree (an archive reader, a hash, a
       # YAML reader, a schema validator), none of which this action would see from the root.
       - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
@@ -489,6 +493,8 @@ jobs:
           toolchain: ${{ steps.msrv.outputs.version }}
       - run: cargo check --workspace --all-features --all-targets
         working-directory: rust
+      - run: cargo check --workspace --all-targets
+        working-directory: describe
       # Declared in `cli/Cargo.toml` as well, and checked by nothing until now: it is the version
       # a consuming repository has to be able to build the toolchain with.
       - run: cargo check --workspace --all-features --all-targets
@@ -646,6 +652,35 @@ jobs:
           "$bin" render --format contract "$contract" | cmp - "$contract"
           echo "conforms at tier 2 and satisfies the meta-schema"
 
+  # `terrace-describe` is a workspace of its own, invisible to every job above. It is the interface
+  # other libraries implement and carries its own tag, so it is checked as they consume it: alone.
+  describe:
+    name: describe
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: describe
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo doc --workspace --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+
   # The single required check. It fails if any job failed and passes when jobs were skipped, so
   # branch protection needs one entry that cannot silently stop existing.
   ci:
@@ -659,6 +694,7 @@ jobs:
         test,
         features,
         doc,
+        describe,
         fuzz,
         deny,
         msrv,
