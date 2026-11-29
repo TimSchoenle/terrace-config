@@ -51,9 +51,7 @@ const WIDTH: usize = 96;
 /// # struct Config;
 /// # impl Describe for Config {
 /// #     fn describe(sink: &mut Sink) {
-/// #         sink.leaf(Leaf { name: "ttl_secs", docs: "How long a page is served.\n\nThe rest.",
-/// #             ty: Some("u64"), values: None, bounds: None, aliases: &[], note: None,
-/// #             required: false, secret: false });
+/// #         sink.leaf(Leaf::new("ttl_secs").docs("How long a page is served.\n\nThe rest.").ty("u64"));
 /// #     }
 /// # }
 /// let options = TomlExample::new().header(false).docs(Docs::None).spellings(false);

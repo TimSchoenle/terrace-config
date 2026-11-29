@@ -119,11 +119,7 @@ jobs:
       - uses: TimSchoenle/actions/actions/rust/test@7594d1c64de290a99195e47fc6d7b5699243b951 # tag=actions-rust-test-v2.0.2
         with:
           source_directory: rust
-          # `--workspace`, not just `--all-features`: the derive's parser is tested in
-          # `macros/`, and without this cargo tests only the root package and reports green
-          # while running none of them.
-          #
-          # `--all-features` is also what compiles the integration tests at all: they run inside
+          # `--all-features` is what compiles the integration tests at all: they run inside
           # a `terrace_config::testing` jail, which is the `testing` feature, and a test file
           # whose `cfg` is not satisfied is silently empty rather than a failure.
           test_arguments: --workspace --all-features

@@ -43,9 +43,9 @@ reviews:
         name the same tag, so any release costs a coordinated move. Flag logic that interprets a
         description (it belongs in `terrace-config`) and any public type that can grow without
         being `#[non_exhaustive]`.
-    - path: "rust/{src,macros}/**/*.rs"
+    - path: "rust/src/**/*.rs"
       instructions: |
-        The `terrace-config` library (and its derive macros), consumed by tag from other
+        The `terrace-config` library, consumed by tag from other
         repositories, so semver applies (pre-1.0: a minor bump is breaking). Flag:
         - Changes to public items, feature flags or the `full`/`loader`/`schema`/`explain`/
           `reload`/`testing` feature split that break downstream builds; each feature must compile

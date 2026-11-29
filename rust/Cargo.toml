@@ -1,8 +1,4 @@
-# The macro crate is a member rather than a workspace of its own: it is version-locked to this
-# one, so `cargo fmt --all`, `cargo clippy --workspace` and a single `Cargo.lock` covering both
-# is exactly the coupling that already exists. (`fuzz/` is the opposite case; see its manifest.)
 [workspace]
-members = ["macros"]
 
 [package]
 name = "terrace-config"
@@ -49,7 +45,7 @@ loader = ["dep:figment", "dep:serde", "dep:thiserror"]
 # `regex` is the one engine a pattern refinement is checked with. A refinement's pattern is held to a
 # portable subset before it is published, and a default is held to the refined constraint, which
 # means matching a name or a value against that pattern here, in the crate, rather than trusting it.
-schema = ["loader", "serde/derive", "dep:serde_json", "dep:terrace-config-macros", "dep:regex"]
+schema = ["loader", "serde/derive", "dep:serde_json", "dep:terrace-describe", "dep:regex"]
 # `schema-cli` is the generator every consumer of `schema` was writing by hand: the `--format`
 # vocabulary, the argument parsing, the dispatch across the six renderings, and the two readers
 # that check a built image against what was generated. It costs no dependency `schema` did not
@@ -99,9 +95,10 @@ figment = { version = "0.10", features = ["toml", "env"], optional = true }
 serde = { version = "1", optional = true }
 
 # --- schema ---
-# `=`, not `^`: the derive expands to struct literals of `terrace_config::schema` types, so the
-# two crates are one artefact and a version skew between them is a compile error at best.
-terrace-config-macros = { version = "0.18.3", path = "macros", optional = true }
+# The types a library implements to be described, pinned by the tag every crate in a build must
+# share: Cargo does not unify two tags of one repository. Moving it is a breaking release of this
+# crate, because it changes the identity of the types it re-exports.
+terrace-describe = { git = "https://github.com/TimSchoenle/terrace-config", tag = "terrace-describe-v1.0.0", version = "1.0.0", optional = true }
 serde_json = { version = "1", optional = true }
 regex = { version = "1", optional = true }
 
@@ -124,9 +121,6 @@ secrecy = { version = "=0.10.3", features = ["serde"] }
 tokio = { version = "=1.54.1", features = ["macros", "rt-multi-thread", "time", "test-util"] }
 tokio-util = "=0.7.20"
 
-# Declared on the workspace and inherited by both members, so the macro crate, which writes the
-# code every consumer compiles, cannot be held to a looser standard than the crate it writes it
-# for.
 [lints]
 workspace = true
 

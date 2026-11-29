@@ -40,8 +40,7 @@
 //! # struct Config;
 //! # impl Describe for Config {
 //! #     fn describe(sink: &mut Sink) {
-//! #         sink.leaf(Leaf { name: "dist_dir", docs: "", ty: Some("String"), values: None,
-//! #             bounds: None, aliases: &[], note: None, required: false, secret: false });
+//! #         sink.leaf(Leaf::new("dist_dir").ty("String"));
 //! #     }
 //! # }
 //! let contract = Terrace::new("PORTFOLIO_")
