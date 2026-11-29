@@ -17,8 +17,8 @@ name: release-please
 # Nothing goes to crates.io from either.
 #
 # `terrace-describe`, in `describe/`, is the interface other libraries implement. Every crate in a
-# build has to name the same one of its tags (`terrace-describe-v<version>`), so its release pull
-# request is opened as a draft, which `auto-merge-release-please.yml` skips: a person releases it.
+# build has to name the same one of its tags (`terrace-describe-v<version>`), so after a release
+# they move to the new tag together.
 #
 # The version the README advertises is not maintained here. `generate.yaml` re-renders
 # `.github/templates/README.md.hbs` on every pull request from the version in `Cargo.toml`, so
