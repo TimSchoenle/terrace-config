@@ -90,8 +90,8 @@ fn the_derive_records_everything_an_attribute_says() {
     assert_eq!(inner.nodes.len(), 2);
 }
 
-/// A scope swaps the record out while it runs. What was reported before it must still be there
-/// after it, and in front of it.
+/// A scope records into a sink of its own. What was reported before it must still be there after it,
+/// and in front of it.
 #[test]
 fn a_scope_keeps_what_surrounds_it() {
     struct Around;
@@ -206,4 +206,126 @@ impl Describe for CyclicFlatten {
 #[should_panic(expected = "nests more than 32 levels deep")]
 fn a_type_flattened_into_itself_is_refused() {
     let _ = Description::of::<CyclicFlatten>();
+}
+
+/// Descends through every level the limit leaves, which fails if a level is still counted as open.
+fn descend(sink: &mut Sink, levels: usize) {
+    if levels > 0 {
+        sink.nested("level", |sink| descend(sink, levels - 1));
+    }
+}
+
+#[test]
+fn a_callback_that_panics_leaves_no_trace_in_the_sink() {
+    fn fails(sink: &mut Sink) {
+        sink.leaf(Leaf::new("discarded"));
+        panic!("the callback fails");
+    }
+
+    /// Opens a scope whose callback panics.
+    type Open = fn(&mut Sink);
+
+    fn described(open: Option<Open>) -> String {
+        struct Catching;
+        thread_local! {
+            static OPEN: std::cell::Cell<Option<Open>> = const { std::cell::Cell::new(None) };
+        }
+        impl Describe for Catching {
+            fn describe(sink: &mut Sink) {
+                sink.leaf(Leaf::new("before"));
+                if let Some(open) = OPEN.get() {
+                    let caught =
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| open(sink)));
+                    assert!(caught.is_err(), "the panic must propagate out of the scope");
+                }
+                sink.leaf(Leaf::new("after"));
+                sink.deny_unknown_fields();
+                descend(sink, terrace_describe::MAX_DEPTH);
+            }
+        }
+        OPEN.set(open);
+        format!("{:?}", Description::of::<Catching>())
+    }
+
+    let untouched = described(None);
+    let scopes: [(&str, Open); 5] = [
+        ("optional", |sink| sink.optional(fails)),
+        ("reload", |sink| sink.reload(Reload::Live, fails)),
+        ("nested", |sink| sink.nested("inner", fails)),
+        ("flatten", |sink| sink.flatten(fails)),
+        ("optional in flatten", |sink| {
+            sink.flatten(|sink| sink.optional(fails));
+        }),
+    ];
+    for (name, open) in scopes {
+        assert_eq!(described(Some(open)), untouched, "{name}");
+    }
+}
+
+#[test]
+fn a_panic_caught_in_a_flattened_type_does_not_let_it_close_the_level() {
+    struct Inner;
+    impl Describe for Inner {
+        fn describe(sink: &mut Sink) {
+            let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                sink.nested("inner", |_| panic!("the callback fails"));
+            }));
+            assert!(caught.is_err());
+            sink.deny_unknown_fields();
+        }
+    }
+    struct Outer;
+    impl Describe for Outer {
+        fn describe(sink: &mut Sink) {
+            sink.flatten(Inner::describe);
+        }
+    }
+    assert_eq!(format!("{:?}", Description::of::<Outer>().nodes), "[]");
+}
+
+#[test]
+fn a_scope_inside_a_flattened_type_does_not_close_the_parent() {
+    struct Outer;
+    impl Describe for Outer {
+        fn describe(sink: &mut Sink) {
+            sink.flatten(|sink| {
+                sink.optional(Sink::deny_unknown_fields);
+                sink.reload(Reload::Live, Sink::deny_unknown_fields);
+            });
+        }
+    }
+    let described = format!("{:?}", Description::of::<Outer>());
+    assert!(!described.contains("DenyUnknownFields"), "{described}");
+}
+
+#[test]
+fn the_limit_names_the_whole_path_through_every_scope_and_after_a_caught_panic() {
+    struct Cycle;
+    impl Describe for Cycle {
+        fn describe(sink: &mut Sink) {
+            let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                sink.nested("abandoned", |_| panic!("the callback fails"));
+            }));
+            let Err(payload) = caught else {
+                unreachable!("the callback always panics");
+            };
+            // At the limit it is `nested` itself that panics, which is the message under test.
+            if payload.downcast_ref::<&str>() != Some(&"the callback fails") {
+                std::panic::resume_unwind(payload);
+            }
+            sink.optional(|sink| {
+                sink.reload(Reload::Live, |sink| {
+                    sink.flatten(|sink| sink.nested("level", Cycle::describe));
+                });
+            });
+        }
+    }
+    let payload = std::panic::catch_unwind(|| Description::of_at::<Cycle>("root.sub"))
+        .expect_err("a cycle must be refused");
+    let message = payload
+        .downcast_ref::<String>()
+        .expect("the limit formats its message");
+    // Two segments of root, then a flattened and a nested level each turn.
+    let path = format!("`root.sub{}`", ".level".repeat(15));
+    assert!(message.starts_with(&path), "{message}");
 }

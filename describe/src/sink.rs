@@ -65,14 +65,7 @@ impl Element<'_> {
         match self {
             Self::Choice(variants) => Shape::Choice(owned(variants)),
             Self::Fields(describe) => {
-                let mut sink = Sink {
-                    path: Vec::new(),
-                    depth,
-                    recorded: Description::default(),
-                    flattened: false,
-                };
-                describe(&mut sink);
-                Shape::Fields(sink.finish())
+                Shape::Fields(Sink::record(Vec::new(), depth, false, describe))
             }
         }
     }
@@ -167,13 +160,9 @@ impl Sink {
              itself has no finite set of keys.",
             self.path.join(".")
         );
-        self.path.push(segment.to_owned());
-        self.depth += 1;
-        let flattened = std::mem::replace(&mut self.flattened, false);
-        let inner = self.scope(describe);
-        self.flattened = flattened;
-        self.depth -= 1;
-        self.path.pop();
+        let mut path = self.path.clone();
+        path.push(segment.to_owned());
+        let inner = Self::record(path, self.depth + 1, false, describe);
         self.recorded
             .nodes
             .push(Node::Nested(segment.to_owned(), inner));
@@ -194,18 +183,33 @@ impl Sink {
              itself has no finite set of keys.",
             self.path.join(".")
         );
-        let flattened = std::mem::replace(&mut self.flattened, true);
-        self.depth += 1;
-        describe(self);
-        self.depth -= 1;
-        self.flattened = flattened;
+        let inner = Self::record(self.path.clone(), self.depth + 1, true, describe);
+        self.recorded.nodes.extend(inner.nodes);
     }
 
-    /// Runs `describe` against an empty record and returns what it reported.
-    fn scope(&mut self, describe: impl FnOnce(&mut Self)) -> Description {
-        let outer = std::mem::take(&mut self.recorded);
-        describe(self);
-        std::mem::replace(&mut self.recorded, outer)
+    /// Runs `describe` at the level that is open and returns what it reported.
+    fn scope(&self, describe: impl FnOnce(&mut Self)) -> Description {
+        Self::record(self.path.clone(), self.depth, self.flattened, describe)
+    }
+
+    /// Runs `describe` in a sink of its own and returns what it reported.
+    ///
+    /// Not in the caller's sink: an implementation may catch a panic of `describe` and go on
+    /// reporting, and then has to find its record, path, depth and flattening as they were.
+    fn record(
+        path: Vec<String>,
+        depth: usize,
+        flattened: bool,
+        describe: impl FnOnce(&mut Self),
+    ) -> Description {
+        let mut sink = Self {
+            path,
+            depth,
+            recorded: Description::default(),
+            flattened,
+        };
+        describe(&mut sink);
+        sink.finish()
     }
 
     fn field(&mut self, leaf: Leaf<'_>, element: Option<Shape>) {
