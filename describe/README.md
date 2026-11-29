@@ -9,7 +9,7 @@ then release without changing the identity of the types that library implements.
 <!-- x-release-please-start-version -->
 ```toml
 [dependencies]
-terrace-describe = { git = "https://github.com/TimSchoenle/terrace-config", tag = "terrace-describe-v1.0.0" }
+terrace-describe = { git = "https://github.com/TimSchoenle/terrace-config", tag = "terrace-describe-v1.0.1" }
 ```
 <!-- x-release-please-end -->
 
