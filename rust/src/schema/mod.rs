@@ -623,8 +623,10 @@ impl Schema {
     /// loader variables as well, which a bare [`Dialect`] does not know about.
     ///
     /// # Panics
-    /// If two fields resolve to one key path, if the type contains itself (see [`Sink::nested`]),
-    /// or if it reports something this version cannot read.
+    /// If two fields resolve to one key path, if the type reports something this version cannot
+    /// read, or if it opens more than [`MAX_DEPTH`](terrace_describe::MAX_DEPTH) levels below one
+    /// another, which a type containing itself does. Every nested field, flattened field and
+    /// element type opens a level, so a finite type that is deep enough panics too.
     #[must_use]
     pub fn describe<T: Describe + ?Sized>(dialect: &Dialect) -> Self {
         Self::describe_at::<T>(dialect, "")
@@ -646,8 +648,11 @@ impl Schema {
     /// has already been built and only part of it is wanted.
     ///
     /// # Panics
-    /// If two fields resolve to one key path, if the type contains itself (see [`Sink::nested`]),
-    /// or if it reports something this version cannot read.
+    /// If two fields resolve to one key path, if the type reports something this version cannot
+    /// read, or if it opens more than [`MAX_DEPTH`](terrace_describe::MAX_DEPTH) levels below one
+    /// another, which a type containing itself does. Every nested field, flattened field and
+    /// element type opens a level, and every segment of `root` counts as one already open, so a
+    /// finite type that is deep enough panics too.
     #[must_use]
     pub fn describe_at<T: Describe + ?Sized>(dialect: &Dialect, root: &str) -> Self {
         let mut collector = Collector::at(root);

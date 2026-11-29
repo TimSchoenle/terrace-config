@@ -59,7 +59,15 @@ impl Collector {
 
     /// Reads everything `description` holds, at the current level.
     ///
-    /// Its depth is bounded already: recording it panics on a type that contains itself.
+    /// Recording bounds the levels [`Sink::nested`], [`Sink::flatten`] and [`Sink::repeated`] open.
+    /// It does not bound [`Sink::optional`] and [`Sink::reload`], so a hand-written `Describe` that
+    /// opens either without end overflows the stack there, before this runs.
+    ///
+    /// [`Sink::nested`]: super::Sink::nested
+    /// [`Sink::flatten`]: super::Sink::flatten
+    /// [`Sink::repeated`]: super::Sink::repeated
+    /// [`Sink::optional`]: super::Sink::optional
+    /// [`Sink::reload`]: super::Sink::reload
     ///
     /// # Panics
     /// If two fields resolve to the same key path, or `description` holds something this version
