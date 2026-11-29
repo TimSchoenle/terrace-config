@@ -30,6 +30,28 @@ pub(crate) fn nested_metas(list: &syn::MetaList) -> syn::Result<Vec<Meta>> {
         .collect())
 }
 
+/// The names `rename(deserialize = "…")` reads. serde takes several: the first is the name, and the
+/// rest are accepted beside it.
+pub(crate) fn read_renames(
+    list: &syn::MetaList,
+    rename: &mut Option<String>,
+    aliases: &mut Vec<String>,
+) -> syn::Result<()> {
+    for inner in nested_metas(list)? {
+        if let Meta::NameValue(nv) = &inner
+            && nv.path.is_ident("deserialize")
+        {
+            let name = string_value(&nv.value)?;
+            if rename.is_some() {
+                aliases.push(name);
+            } else {
+                *rename = Some(name);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The type behind `values_from = "LevelDef"`.
 ///
 /// A string rather than a bare path, for the reason `crate = "…"` is one: this attribute

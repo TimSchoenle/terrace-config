@@ -53,6 +53,11 @@ pub(crate) struct Container {
     /// not one of them: a remote mirror's variants are matched exactly, which is what makes it the
     /// answer rather than the problem.
     pub(crate) foreign_deserialize: Option<String>,
+    /// `#[serde(transparent)]`: the value is read as its one field, so it has no keys of its own.
+    pub(crate) transparent: bool,
+    /// The container's `#[serde(tag, content, untagged)]`, whichever is written: an enum whose
+    /// unit variants are not read from a bare string.
+    pub(crate) representation: Option<String>,
     /// The container's `#[config(reload = "…")]`, covering every field it describes.
     pub(crate) reload: Option<ReloadClass>,
 }
@@ -65,6 +70,8 @@ impl Container {
             field_default: false,
             deny_unknown_fields: false,
             foreign_deserialize: None,
+            transparent: false,
+            representation: None,
             reload: None,
         };
 
@@ -73,6 +80,13 @@ impl Container {
                 Meta::Path(path) if path.is_ident("default") => container.field_default = true,
                 Meta::Path(path) if path.is_ident("deny_unknown_fields") => {
                     container.deny_unknown_fields = true;
+                }
+                Meta::Path(path) if path.is_ident("transparent") => container.transparent = true,
+                Meta::Path(path) if path.is_ident("untagged") => {
+                    container.representation = Some(path_ident(path));
+                }
+                Meta::NameValue(nv) if nv.path.is_ident("tag") || nv.path.is_ident("content") => {
+                    container.representation = Some(path_ident(&nv.path));
                 }
                 Meta::NameValue(nv) if nv.path.is_ident("default") => {
                     container.field_default = true;
@@ -187,8 +201,8 @@ impl RenameRule {
     /// Field names are `snake_case` by convention, which is what serde assumes here too.
     pub(crate) fn apply(self, field: &str) -> String {
         match self {
-            Self::None | Self::Snake => field.to_owned(),
-            Self::Lower => field.to_ascii_lowercase(),
+            // serde takes a field to be lower case already, and leaves one that is not alone.
+            Self::None | Self::Lower | Self::Snake => field.to_owned(),
             Self::Upper | Self::ScreamingSnake => field.to_ascii_uppercase(),
             Self::Pascal => pascal(field),
             Self::Camel => {
@@ -212,7 +226,7 @@ pub(crate) fn snake(variant: &str) -> String {
         if character.is_uppercase() && index > 0 {
             out.push('_');
         }
-        out.extend(character.to_lowercase());
+        out.push(character.to_ascii_lowercase());
     }
     out
 }

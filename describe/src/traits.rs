@@ -25,6 +25,6 @@ pub trait Describe {
 /// no mirror can be written. Both report through this same field, so no rendering can tell the
 /// three routes apart.
 pub trait Values {
-    /// Every value the type accepts, in declaration order.
+    /// Every value the type accepts, in declaration order, each variant's aliases after its name.
     const VARIANTS: &'static [&'static str];
 }

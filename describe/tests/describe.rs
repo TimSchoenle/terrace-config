@@ -153,3 +153,57 @@ fn a_root_counts_towards_the_limit_and_is_not_recorded() {
     let too_deep = vec!["r"; 32].join(".");
     assert!(std::panic::catch_unwind(|| Description::of_at::<Deep>(&too_deep)).is_err());
 }
+
+/// serde offers a flattened type only its own keys, so it refuses none and cannot close the level
+/// it is merged into. What it nests is still closed.
+#[test]
+fn a_flattened_type_does_not_close_its_parent() {
+    #[derive(Describe)]
+    #[serde(deny_unknown_fields)]
+    #[expect(dead_code, reason = "the fields exist to be described")]
+    struct Inner {
+        #[config(nested)]
+        document: Document,
+    }
+
+    #[derive(Describe)]
+    #[expect(dead_code, reason = "the fields exist to be described")]
+    struct Outer {
+        #[serde(flatten)]
+        #[config(nested)]
+        inner: Inner,
+        after: u8,
+    }
+
+    let nodes = Description::of::<Outer>().nodes;
+    assert_eq!(nodes.len(), 2, "{nodes:?}");
+    assert!(
+        matches!(&nodes[0], Node::Nested(_, inner) if inner.nodes[0] == Node::DenyUnknownFields)
+    );
+    assert_eq!(field(&nodes[1]).name, "after");
+}
+
+#[test]
+fn a_parent_stays_closed_around_what_it_flattens() {
+    struct Closed;
+    impl Describe for Closed {
+        fn describe(sink: &mut Sink) {
+            sink.flatten(Sink::deny_unknown_fields);
+            sink.deny_unknown_fields();
+        }
+    }
+    assert_eq!(Description::of::<Closed>().nodes, [Node::DenyUnknownFields]);
+}
+
+struct CyclicFlatten;
+impl Describe for CyclicFlatten {
+    fn describe(sink: &mut Sink) {
+        sink.flatten(<Self as Describe>::describe);
+    }
+}
+
+#[test]
+#[should_panic(expected = "nests more than 32 levels deep")]
+fn a_type_flattened_into_itself_is_refused() {
+    let _ = Description::of::<CyclicFlatten>();
+}

@@ -22,6 +22,8 @@ pub struct Sink {
     depth: usize,
     /// What has been reported at the innermost open scope.
     recorded: Description,
+    /// Whether the level being described is another type's, merged into by [`Self::flatten`].
+    flattened: bool,
 }
 
 /// What one element of a container-typed key holds.
@@ -67,6 +69,7 @@ impl Element<'_> {
                     path: Vec::new(),
                     depth,
                     recorded: Description::default(),
+                    flattened: false,
                 };
                 describe(&mut sink);
                 Shape::Fields(sink.finish())
@@ -86,6 +89,7 @@ impl Sink {
             depth: path.len(),
             path,
             recorded: Description::default(),
+            flattened: false,
         }
     }
 
@@ -122,8 +126,12 @@ impl Sink {
 
     /// Reports that the type described at this level refuses a key it did not declare, which is
     /// what `#[serde(deny_unknown_fields)]` does to the deserialiser.
+    ///
+    /// Ignored inside [`Self::flatten`], where the level is not this type's to close.
     pub fn deny_unknown_fields(&mut self) {
-        self.recorded.nodes.push(Node::DenyUnknownFields);
+        if !self.flattened {
+            self.recorded.nodes.push(Node::DenyUnknownFields);
+        }
     }
 
     /// Reports every key `describe` reports as taking `class` when the configuration is reloaded.
@@ -161,12 +169,36 @@ impl Sink {
         );
         self.path.push(segment.to_owned());
         self.depth += 1;
+        let flattened = std::mem::replace(&mut self.flattened, false);
         let inner = self.scope(describe);
+        self.flattened = flattened;
         self.depth -= 1;
         self.path.pop();
         self.recorded
             .nodes
             .push(Node::Nested(segment.to_owned(), inner));
+    }
+
+    /// Reports another type's keys at the current level, which is what `#[serde(flatten)]` reads.
+    ///
+    /// serde offers a flattened type only the keys it names, so its
+    /// [`deny_unknown_fields`](Self::deny_unknown_fields) refuses nothing and does not close the
+    /// level it is merged into. A level it nests is still its own.
+    ///
+    /// # Panics
+    /// As [`Self::nested`]: a type flattened into itself is cyclic too.
+    pub fn flatten(&mut self, describe: impl FnOnce(&mut Self)) {
+        assert!(
+            self.depth < MAX_DEPTH,
+            "`{}` nests more than {MAX_DEPTH} levels deep. A configuration type that contains \
+             itself has no finite set of keys.",
+            self.path.join(".")
+        );
+        let flattened = std::mem::replace(&mut self.flattened, true);
+        self.depth += 1;
+        describe(self);
+        self.depth -= 1;
+        self.flattened = flattened;
     }
 
     /// Runs `describe` against an empty record and returns what it reported.

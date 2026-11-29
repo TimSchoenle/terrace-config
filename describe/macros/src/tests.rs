@@ -485,7 +485,8 @@ fn variant_renaming_is_not_field_renaming() {
 fn a_unicode_variant_name_survives_the_snake_case_rule() {
     assert_eq!(
         RenameRule::Snake.apply_to_variant("ÜberCache"),
-        "über_cache"
+        "Über_cache",
+        "serde lowers ASCII only"
     );
     assert_eq!(RenameRule::Snake.apply_to_variant(""), "");
     assert_eq!(RenameRule::Snake.apply_to_variant("A"), "a");
@@ -1090,4 +1091,136 @@ fn each_home_names_the_types_where_its_consumer_can_reach_them() {
     );
     assert!(renamed.contains("td :: Leaf"), "{renamed}");
     assert!(!renamed.contains("schema"), "{renamed}");
+}
+
+// ---- agreeing with what serde reads ----
+
+#[test]
+fn a_field_under_the_lowercase_rule_keeps_its_name() {
+    assert_eq!(RenameRule::Lower.apply("HTTP_port"), "HTTP_port");
+}
+
+#[test]
+fn a_struct_that_is_not_read_from_its_own_fields_is_rejected() {
+    for attribute in ["from", "try_from"] {
+        let error = rejected(&format!(
+            "#[serde({attribute} = \"Wire\")] struct S {{ port: u16 }}"
+        ));
+        assert!(error.contains("reads another type"), "{error}");
+    }
+    let error = rejected("#[serde(transparent)] struct S { port: u16 }");
+    assert!(error.contains("no keys"), "{error}");
+}
+
+#[test]
+fn an_enum_that_is_not_read_from_a_string_is_rejected() {
+    for input in [
+        "#[serde(tag = \"kind\")] enum E { A }",
+        "#[serde(tag = \"kind\", content = \"value\")] enum E { A }",
+        "#[serde(untagged)] enum E { A }",
+        "enum E { A, #[serde(untagged)] B }",
+        "enum E { A, #[serde(with = \"m\")] B }",
+        "enum E { A, #[serde(deserialize_with = \"f\")] B }",
+    ] {
+        let error = rejected(input);
+        assert!(error.contains("not read from a string"), "{error}");
+    }
+}
+
+#[test]
+fn a_variants_aliases_are_accepted_values_too() {
+    let body = generated(
+        "enum E { #[serde(alias = \"fast\", alias = \"Fast\")] Fast, \
+         #[serde(skip, alias = \"gone\")] Gone }",
+    );
+    assert!(body.contains(r#"& ["Fast" , "fast"]"#), "{body}");
+}
+
+#[test]
+fn the_smallest_integer_is_a_bound() {
+    let body = generated("struct S { #[config(range(min = -9223372036854775808))] n: i64 }");
+    assert!(body.contains("9223372036854775808i64"), "{body}");
+    for outside in ["9223372036854775808", "-9223372036854775809"] {
+        rejected(&format!(
+            "struct S {{ #[config(range(min = {outside}))] n: i64 }}"
+        ));
+    }
+}
+
+#[test]
+fn a_reversed_range_is_found_where_floats_cannot_tell_the_ends_apart() {
+    for (min, max) in [
+        ("9007199254740993", "9007199254740992"),
+        ("9007199254740993", "9007199254740992.0"),
+        ("9223372036854775808.0", "9223372036854775807"),
+        ("0.5", "0"),
+        ("1", "0.5"),
+    ] {
+        let error = rejected(&format!(
+            "struct S {{ #[config(range(min = {min}, max = {max}))] n: f64 }}"
+        ));
+        assert!(error.contains("accepts no value"), "{min}..{max}: {error}");
+    }
+    generated("struct S { #[config(range(min = 1, max = 1.0))] n: f64 }");
+    generated("struct S { #[config(range(min = -0.5, max = 0))] n: f64 }");
+}
+
+#[test]
+fn skip_is_a_fix_for_a_combination_that_cannot_mean_anything() {
+    let body = generated(
+        "struct S { #[serde(with = \"m\")] #[config(values, skip)] level: Level, kept: u8 }",
+    );
+    assert!(!body.contains("level"), "{body}");
+    assert!(body.contains("kept"), "{body}");
+}
+
+#[test]
+fn an_optional_element_is_described_by_what_it_holds() {
+    let body = generated("struct S { #[config(element_values)] methods: Vec<Option<Method>> }");
+    assert!(body.contains("< Method as"), "{body}");
+}
+
+#[test]
+fn a_variant_that_reads_every_other_string_is_rejected() {
+    let error = rejected("enum E { A, #[serde(other)] Rest }");
+    assert!(error.contains("not a fixed set"), "{error}");
+}
+
+#[test]
+fn a_raw_variant_is_spelled_without_its_prefix() {
+    let body = generated("enum E { r#Type }");
+    assert!(body.contains(r#"& ["Type"]"#), "{body}");
+}
+
+#[test]
+fn a_skipped_variant_may_carry_data() {
+    let body = generated("enum E { A, #[serde(skip)] B(String) }");
+    assert!(body.contains(r#"& ["A"]"#), "{body}");
+}
+
+#[test]
+fn every_name_of_a_repeated_rename_is_accepted() {
+    let rename = r#"#[serde(rename(deserialize = "a", deserialize = "b"))]"#;
+    let body = generated(&format!("enum E {{ {rename} V }}"));
+    assert!(body.contains(r#"& ["a" , "b"]"#), "{body}");
+    let body = generated(&format!("struct S {{ {rename} v: u8 }}"));
+    assert!(body.contains(r#"new ("a")"#), "{body}");
+    assert!(body.contains(r#"aliases (& ["b"])"#), "{body}");
+}
+
+/// serde's implicit `None` is gone once a field has a deserialiser of its own.
+#[test]
+fn an_option_with_a_custom_deserialiser_is_required_unless_it_has_a_default() {
+    for (attribute, required) in [
+        ("", "false"),
+        ("#[serde(deserialize_with = \"f\")]", "true"),
+        ("#[serde(with = \"m\")]", "true"),
+        ("#[serde(with = \"m\", default)]", "false"),
+    ] {
+        let body = generated(&format!("struct S {{ {attribute} v: Option<u8> }}"));
+        assert!(
+            body.contains(&format!("required ({required})")),
+            "{attribute}: {body}"
+        );
+    }
 }

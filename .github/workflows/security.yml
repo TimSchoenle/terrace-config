@@ -14,8 +14,7 @@ name: security
 # code scanning under the category jactionlint.
 #
 # Dependency advisories are not here. `cargo deny check` in ci.yml already covers them against
-# the committed `Cargo.lock`, and ci.yml runs on the same weekly schedule so an advisory
-# published against an unchanged tree is still caught. Two gates reading two configurations for
+# the committed `Cargo.lock`, on every push and pull request. Two gates reading two configurations for
 # one advisory database is how they end up disagreeing.
 
 on:
@@ -23,7 +22,7 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    # Weekly, alongside CI's scheduled run: advisories published since the last change are reported.
+    # Weekly: what the online audits learnt since the last change is reported.
     - cron: "0 4 * * 1"
   workflow_dispatch:
 

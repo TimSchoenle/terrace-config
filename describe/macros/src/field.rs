@@ -6,7 +6,9 @@ use quote::quote;
 use syn::punctuated::Punctuated;
 use syn::{Expr, ExprLit, ExprUnary, Field, Lit, Meta, MetaList, Path, Token, Type, UnOp};
 
-use crate::attrs::{ReloadClass, attr_metas, named_type, nested_metas, path_ident, string_value};
+use crate::attrs::{
+    ReloadClass, attr_metas, named_type, nested_metas, path_ident, read_renames, string_value,
+};
 use crate::container::Container;
 use crate::types::type_text;
 
@@ -108,7 +110,7 @@ pub(crate) struct FieldOpts {
     /// Only the name is kept. What these name is a path, and a derive cannot follow one: that a
     /// custom parse exists is the whole of what is knowable here, and it is enough to know the
     /// derived list is not it.
-    custom_deserialize: Option<String>,
+    pub(crate) custom_deserialize: Option<String>,
     /// `#[config(reload = "…")]`, covering this field's key or everything under it.
     pub(crate) reload: Option<ReloadClass>,
 }
@@ -232,15 +234,23 @@ impl BoundLit {
         }
     }
 
-    /// The bound as a real number, for checking that `min` does not sit above `max`.
+    /// Whether this is the greater number, compared exactly: an `f64` cannot tell neighbouring
+    /// integers above 2^53 apart.
     #[expect(
-        clippy::cast_precision_loss,
-        reason = "the rounding decides an ordering; the literal is emitted unchanged"
+        clippy::cast_possible_truncation,
+        reason = "the float is whole, and one outside `i128` saturates past every `i64`"
     )]
-    pub(crate) fn approximate(self) -> f64 {
-        match self {
-            Self::Integer(value) => value as f64,
-            Self::Fractional(value) => value,
+    pub(crate) fn is_above(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Integer(ours), Self::Integer(theirs)) => ours > theirs,
+            (Self::Fractional(ours), Self::Fractional(theirs)) => ours > theirs,
+            // An integer is above a number exactly when it is above that number's floor.
+            (Self::Integer(ours), Self::Fractional(theirs)) => {
+                i128::from(ours) > theirs.floor() as i128
+            }
+            (Self::Fractional(ours), Self::Integer(theirs)) => {
+                ours.ceil() as i128 > i128::from(theirs)
+            }
         }
     }
 }
@@ -443,13 +453,7 @@ impl FieldOpts {
                     opts.custom_deserialize = Some(path_ident(&nv.path));
                 }
                 Meta::List(list) if list.path.is_ident("rename") => {
-                    for inner in nested_metas(list)? {
-                        if let Meta::NameValue(nv) = &inner
-                            && nv.path.is_ident("deserialize")
-                        {
-                            opts.rename = Some(string_value(&nv.value)?);
-                        }
-                    }
+                    read_renames(list, &mut opts.rename, &mut opts.aliases)?;
                 }
                 _ => {}
             }
@@ -521,7 +525,11 @@ impl FieldOpts {
             }
         }
 
-        opts.check(field)?;
+        // A skipped field emits nothing, so a combination that cannot mean anything does no harm,
+        // and `skip` is the fix several of these errors offer.
+        if !opts.skip {
+            opts.check(field)?;
+        }
         Ok(opts)
     }
 
@@ -570,7 +578,7 @@ impl FieldOpts {
 
         if let Some(range) = self.range
             && let (Some(min), Some(max)) = (range.min, range.max)
-            && min.approximate() > max.approximate()
+            && min.is_above(max)
         {
             let (lower, upper) = range.as_written();
             return Err(syn::Error::new_spanned(

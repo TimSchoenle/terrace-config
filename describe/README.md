@@ -13,8 +13,9 @@ terrace-describe = { git = "https://github.com/TimSchoenle/terrace-config", tag 
 ```
 <!-- x-release-please-end -->
 
-An application keeps depending on `terrace-config` and uses `terrace_config::schema`, which
-re-exports what an application needs.
+An application keeps depending on `terrace-config`. The first release that depends on this crate
+re-exports what an application needs from `terrace_config::schema`. A release before that has a
+`Describe` of its own, which a type implementing this one does not implement.
 
 Cargo does not unify git dependencies on different tags. Every crate in one build must name the
 **same** tag, patch releases included, so this crate is released rarely and holds no logic that

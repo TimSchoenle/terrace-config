@@ -168,10 +168,9 @@ pub(crate) fn not_a_container(field: &Field, attribute: &str) -> syn::Error {
 /// [`None`] when there is no container to descend into. That is the answer for a type alias as
 /// well, and [`not_a_container`] is where the difference is explained.
 pub(crate) fn element_type(ty: &Type) -> Option<&Type> {
-    let item = container_item(ty)?;
     // A container of containers has its element at the bottom, not one step down: the constraint
     // reads every level from the tokens and only the bottom is blank.
-    Some(element_type(item).unwrap_or(item))
+    container_item(ty).map(described_position)
 }
 
 /// The item type of a sequence, or the value type of a map, one level down, or [`None`].

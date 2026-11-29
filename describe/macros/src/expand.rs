@@ -3,10 +3,11 @@
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
+use syn::ext::IdentExt as _;
 use syn::punctuated::Punctuated;
 use syn::{Attribute, DeriveInput, Field, Fields, Meta, Path, Token};
 
-use crate::attrs::{ReloadClass, attr_metas, doc_comment, nested_metas, string_value};
+use crate::attrs::{ReloadClass, attr_metas, doc_comment, path_ident, read_renames, string_value};
 use crate::container::Container;
 use crate::field::{ElementKind, FieldOpts};
 use crate::types::{
@@ -19,6 +20,26 @@ pub(crate) fn expand_struct(
     container: &Container,
     fields: &Punctuated<Field, Token![,]>,
 ) -> syn::Result<TokenStream2> {
+    if let Some(attribute) = &container.foreign_deserialize {
+        return Err(syn::Error::new_spanned(
+            &input.ident,
+            format!(
+                "`Describe` reports this struct's fields as the keys a configuration file holds, \
+                 and `#[serde({attribute} = \"…\")]` says `Deserialize` reads another type and \
+                 converts. Derive `Describe` on that type, and implement it here by hand, calling \
+                 its `describe`."
+            ),
+        ));
+    }
+    if container.transparent {
+        return Err(syn::Error::new_spanned(
+            &input.ident,
+            "`#[serde(transparent)]` reads this struct as its one field, so it has no keys for \
+             `Describe` to report. Describe the value from the field that holds it, or implement \
+             `Describe` by hand when what it wraps has keys.",
+        ));
+    }
+
     let krate = &container.krate;
     let mut body = TokenStream2::new();
     // First, so the level it closes is the one this type opened rather than one a field pushed.
@@ -74,8 +95,16 @@ pub(crate) fn expand_enum(
         ));
     }
 
-    let mut variants = Vec::new();
+    if let Some(attribute) = &container.representation {
+        return Err(not_a_string(&input.ident, attribute));
+    }
+
+    let mut variants: Vec<String> = Vec::new();
     for variant in &data.variants {
+        let opts = VariantOpts::parse(&variant.attrs)?;
+        if opts.skip {
+            continue;
+        }
         if !matches!(variant.fields, Fields::Unit) {
             return Err(syn::Error::new_spanned(
                 variant,
@@ -85,15 +114,28 @@ pub(crate) fn expand_enum(
             ));
         }
 
-        let opts = VariantOpts::parse(&variant.attrs)?;
-        if opts.skip {
-            continue;
+        if let Some(attribute) = &opts.not_a_string {
+            return Err(not_a_string(variant, attribute));
         }
-        variants.push(opts.rename.unwrap_or_else(|| {
+        if opts.other {
+            return Err(syn::Error::new_spanned(
+                variant,
+                "`#[serde(other)]` reads every string no other variant names, so the accepted \
+                 values are not a fixed set and listing them would be a schema rejecting a file \
+                 the loader takes. `#[config(skip)]` the key that holds this type, or implement \
+                 `Describe` by hand where it is held.",
+            ));
+        }
+        let name = opts.rename.unwrap_or_else(|| {
             container
                 .rename_all
-                .apply_to_variant(&variant.ident.to_string())
-        }));
+                .apply_to_variant(&variant.ident.unraw().to_string())
+        });
+        for spelling in std::iter::once(name).chain(opts.aliases) {
+            if !variants.contains(&spelling) {
+                variants.push(spelling);
+            }
+        }
     }
 
     let krate = &container.krate;
@@ -107,6 +149,18 @@ pub(crate) fn expand_enum(
     })
 }
 
+/// The error for a variant `serde` does not read from a bare string, because of `attribute`.
+fn not_a_string(spanned: impl quote::ToTokens, attribute: &str) -> syn::Error {
+    syn::Error::new_spanned(
+        spanned,
+        format!(
+            "`Describe` on an enum reports the strings a key accepts, and \
+             `#[serde({attribute})]` says a variant is not read from a string. Publishing its \
+             name would be a schema accepting a file the loader refuses."
+        ),
+    )
+}
+
 /// Options read from one enum variant's attributes.
 #[derive(Default)]
 pub(crate) struct VariantOpts {
@@ -114,6 +168,13 @@ pub(crate) struct VariantOpts {
     skip: bool,
     /// `#[serde(rename = "…")]`, or its `deserialize` half.
     rename: Option<String>,
+    /// Every `#[serde(alias = "…")]`: a spelling accepted beside the name.
+    aliases: Vec<String>,
+    /// `#[serde(untagged, with, deserialize_with)]`, whichever is written: the variant is not
+    /// read from a bare string.
+    not_a_string: Option<String>,
+    /// `#[serde(other)]`.
+    other: bool,
 }
 
 impl VariantOpts {
@@ -126,17 +187,23 @@ impl VariantOpts {
                 {
                     opts.skip = true;
                 }
+                Meta::Path(path) if path.is_ident("untagged") => {
+                    opts.not_a_string = Some(path_ident(path));
+                }
+                Meta::NameValue(nv)
+                    if nv.path.is_ident("with") || nv.path.is_ident("deserialize_with") =>
+                {
+                    opts.not_a_string = Some(path_ident(&nv.path));
+                }
+                Meta::Path(path) if path.is_ident("other") => opts.other = true,
+                Meta::NameValue(nv) if nv.path.is_ident("alias") => {
+                    opts.aliases.push(string_value(&nv.value)?);
+                }
                 Meta::NameValue(nv) if nv.path.is_ident("rename") => {
                     opts.rename = Some(string_value(&nv.value)?);
                 }
                 Meta::List(list) if list.path.is_ident("rename") => {
-                    for inner in nested_metas(list)? {
-                        if let Meta::NameValue(nv) = &inner
-                            && nv.path.is_ident("deserialize")
-                        {
-                            opts.rename = Some(string_value(&nv.value)?);
-                        }
-                    }
+                    read_renames(list, &mut opts.rename, &mut opts.aliases)?;
                 }
                 _ => {}
             }
@@ -170,10 +237,13 @@ pub(crate) fn within_reload(
 }
 
 /// Whether serde accepts a document that leaves this field out: it has a `#[serde(default)]` of
-/// its own or from its container, or it is an `Option`. For a key that is what `required: false`
+/// its own or from its container, or it is an `Option` serde reads itself: a custom deserialiser
+/// turns the implicit `None` off. For a key that is what `required: false`
 /// means, and for a nested section it is why none of the keys inside are required.
 fn may_be_absent(opts: &FieldOpts, container: &Container, ty: &syn::Type) -> bool {
-    opts.has_serde_default || container.field_default || is_option(ty)
+    opts.has_serde_default
+        || container.field_default
+        || (is_option(ty) && opts.custom_deserialize.is_none())
 }
 
 /// A field's keys, before any `#[config(reload = "…")]` scope is put around them.
@@ -192,7 +262,7 @@ pub(crate) fn field_body(
         let keys = if opts.flatten {
             // A flattened field contributes its keys at the current level, so no segment is
             // pushed. This is the one case where a field name never appears in a key path.
-            quote! { <#target as #krate::Describe>::describe(sink); }
+            quote! { sink.flatten(<#target as #krate::Describe>::describe); }
         } else {
             let name = opts.name(field, container)?;
             quote! { sink.nested(#name, <#target as #krate::Describe>::describe); }

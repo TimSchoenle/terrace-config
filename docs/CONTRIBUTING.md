@@ -29,7 +29,7 @@ Each implementation documents its own commands in its own README. Today:
 
 | Implementation | Where | Commands |
 |---|---|---|
-| Rust interface | [`describe/README.md`](../describe/README.md) | `cargo fmt`, `cargo clippy`, `cargo test`, `cargo deny check` |
+| Rust interface | [`describe/README.md`](../describe/README.md) | `cargo fmt --all`, `cargo clippy --workspace --all-targets`, `cargo test --workspace`, `cargo deny check` |
 | Rust | [`rust/README.md`](../rust/README.md#contributing) | `cargo fmt`, `cargo clippy`, `cargo test`, `cargo deny check`, the fuzz suite |
 | Java | [`java/README.md`](../java/README.md#contributing) | `./gradlew check` |
 | `terrace-contract` | [`cli/README.md`](../cli/README.md#contributing) | `cargo test`, `cargo clippy --all-targets --no-default-features` |

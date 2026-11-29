@@ -45,7 +45,7 @@ use crate::expand::{expand_enum, expand_struct};
 /// The key path a field produces has to be the one `serde` will actually look for, so the following
 /// are read from the field's existing `#[serde(...)]` attributes rather than duplicated: `rename`,
 /// `rename_all` (on the container, for fields *and* for variants, whose rules differ and are both
-/// implemented), `alias`, `skip`, `skip_deserializing`, `default`, and `flatten`. Annotating a
+/// implemented), `alias` (on a variant too, where it is one more accepted value), `skip`, `skip_deserializing`, `default`, and `flatten`. Annotating a
 /// field twice is how the documentation drifts from the loader.
 ///
 /// `default` and `Option` decide whether a key is required: it is when serde refuses a document
@@ -171,10 +171,12 @@ use crate::expand::{expand_enum, expand_struct};
 ///
 /// # The accepted set is the deserialiser's answer, not the type's
 ///
-/// Two shapes are refused outright, because in both the derived variants provably are not the wire
-/// form: an enum carrying `#[serde(try_from = "…")]` or `#[serde(from = "…")]` cannot derive
+/// What `Deserialize` provably reads as something else is refused outright. A struct carrying
+/// `from`, `try_from` or `transparent` is not read from its own fields. An enum carrying `tag`,
+/// `content` or `untagged`, or a variant carrying `untagged`, `with` or `deserialize_with`, is not
+/// read from a string, and a variant carrying `other` reads every string. An enum carrying `#[serde(try_from = "…")]` or `#[serde(from = "…")]` cannot derive
 /// `Values` at all, and a field carrying `#[serde(with = "…")]` or
-/// `#[serde(deserialize_with = "…")]` cannot take a bare `values` or `element_values`. Both read
+/// `#[serde(deserialize_with = "…")]` cannot take a bare `values` or `element_values`. These read
 /// something else and convert, and what the conversion accepts is a path this derive cannot
 /// follow.
 ///
