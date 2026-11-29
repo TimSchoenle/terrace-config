@@ -123,17 +123,21 @@ fn describe_one(sink: &mut Sink, segments: &[String], leaf: &LeafSpec) {
             // hand-written `Describe` can report keys it computed rather than only literals.
             let values: Vec<&str> = leaf.values.iter().map(String::as_str).collect();
             let aliases: Vec<&str> = leaf.aliases.iter().map(String::as_str).collect();
-            sink.leaf(Leaf {
-                name,
-                docs: &leaf.docs,
-                ty: leaf.ty.as_deref(),
-                values: (!values.is_empty()).then_some(values.as_slice()),
-                bounds: None,
-                aliases: &aliases,
-                note: leaf.note.as_deref(),
-                required: leaf.required,
-                secret: leaf.secret,
-            });
+            let mut reported = Leaf::new(name)
+                .docs(&leaf.docs)
+                .aliases(&aliases)
+                .required(leaf.required)
+                .secret(leaf.secret);
+            if let Some(ty) = leaf.ty.as_deref() {
+                reported = reported.ty(ty);
+            }
+            if !values.is_empty() {
+                reported = reported.values(&values);
+            }
+            if let Some(note) = leaf.note.as_deref() {
+                reported = reported.note(note);
+            }
+            sink.leaf(reported);
         }
         [head, tail @ ..] => sink.nested(head, |sink| describe_one(sink, tail, leaf)),
     }

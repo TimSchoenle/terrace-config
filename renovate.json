@@ -7,6 +7,13 @@
   ],
   "packageRules": [
     {
+      "description": "Every crate in a build has to name the same terrace-describe tag, so a bump breaks whoever is on the old one: a person merges it, as a breaking release.",
+      "matchManagers": ["cargo"],
+      "matchDepNames": ["terrace-describe"],
+      "automerge": false,
+      "commitMessagePrefix": "deps(deps)!:"
+    },
+    {
       "description": "The MSRV is a compatibility promise, not a dependency: `rust-version` in Cargo.toml, the MSRV badge rendered into the README and the `msrv` CI job all move together, as a decision.",
       "matchManagers": ["cargo"],
       "matchDepTypes": ["rust-version"],

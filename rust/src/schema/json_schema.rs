@@ -64,8 +64,7 @@ pub const DRAFT_07: &str = "http://json-schema.org/draft-07/schema#";
 /// # struct Config;
 /// # impl Describe for Config {
 /// #     fn describe(sink: &mut Sink) {
-/// #         sink.leaf(Leaf { name: "replicas", docs: "", ty: Some("u32"), values: None,
-/// #             bounds: None, aliases: &[], note: None, required: false, secret: false });
+/// #         sink.leaf(Leaf::new("replicas").ty("u32"));
 /// #     }
 /// # }
 /// // A Helm chart's `values.schema.json`: draft-07, named, and open to the keys Helm itself adds.

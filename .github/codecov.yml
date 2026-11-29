@@ -74,9 +74,6 @@ component_management:
     - component_id: terrace_config
       name: terrace-config
       paths: ['rust/src/**']
-    - component_id: terrace_config_macros
-      name: terrace-config-macros
-      paths: ['rust/macros/**']
     - component_id: terrace_describe
       name: terrace-describe
       paths: ['describe/src/**']

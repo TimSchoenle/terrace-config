@@ -92,6 +92,7 @@
 mod check;
 #[cfg(feature = "schema-cli")]
 pub mod cli;
+mod collect;
 mod condition;
 mod contract;
 mod json_schema;
@@ -103,7 +104,6 @@ mod rust_type;
 mod toml_example;
 mod tree;
 
-pub use condition::Condition;
 pub use contract::{
     ARTIFACT_TYPE, App, CONTRACT_VERSION, Contract, ContractBuilder, DEFAULT_PATH, External,
     ExternalVar, LABEL_PATH, LABEL_PREFIX, LABEL_VERSION, LabelFault, MARKER_BEGIN, MARKER_END,
@@ -111,18 +111,23 @@ pub use contract::{
 };
 pub use json_schema::{DRAFT_07, DRAFT_2020_12, JsonSchema};
 pub use markdown::Column;
-pub use refine::{ELEMENT, Refine, Refinement};
-pub use reload::{Reload, ReloadLayer, ReloadMode, ReloadSupport};
-pub use terrace_config_macros::Describe;
+pub use reload::{ReloadLayer, ReloadMode, ReloadSupport};
+pub use terrace_describe::{
+    Bound, Bounds, Condition, ELEMENT, Element, Leaf, Refine, Refinement, Reload, Sink, Values,
+};
+// The trait, with the derive whose output names `::terrace_config::schema`, so that a crate deriving
+// it needs no dependency on `terrace-describe`.
+pub use terrace_describe::config::Describe;
 pub use toml_example::TomlExample;
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value as Json};
+
+use terrace_describe::Description;
 
 use crate::dialect::Dialect;
 use crate::error::Error;
+
+use collect::Collector;
 
 /// The version of the JSON document [`Schema::to_json`] produces.
 ///
@@ -187,533 +192,8 @@ pub const LATEST_SCHEMA_VERSION: u32 = 4;
 /// The version a document carrying `propertyNames` is published at.
 pub(crate) const ENTRY_NAMES_VERSION: u32 = 3;
 
-/// How deep [`Sink::nested`] and [`Sink::repeated`] will recurse before deciding the type is
-/// cyclic.
-///
-/// A configuration struct that contains itself has no finite key set, so there is no correct
-/// output. The choice is between a stack overflow and the panic this limit raises.
+/// How deep this module will recurse into a value or a constraint it was handed.
 const MAX_DEPTH: usize = 32;
-
-/// A type whose configuration keys can be enumerated.
-///
-/// Derived with [`#[derive(Describe)]`](macro@Describe). Implementing it by hand is supported and
-/// occasionally necessary, for a newtype over a `HashMap` whose keys the derive cannot see.
-pub trait Describe {
-    /// Pushes this type's keys into `sink`, relative to whatever prefix `sink` already holds.
-    fn describe(sink: &mut Sink);
-}
-
-/// A type whose accepted values are a fixed set: an enum of unit variants.
-///
-/// Derived by [`#[derive(Describe)]`](macro@Describe) on an enum, and pulled into a key by
-/// `#[config(values)]` on the field. The variants are spelled the way `serde` will accept them,
-/// `#[serde(rename_all)]` and all, because a table that printed `Info` where the file must say
-/// `info` documents a value nobody can set.
-///
-/// A trait, so a foreign enum is out of reach: the orphan rule sits between an application and
-/// `impl Values for other::Compression`. Two field attributes reach past it.
-/// `#[config(values_from = "…")]` names a local type that *does* implement this, usually a
-/// `#[serde(remote = "…")]` mirror. `#[config(values("…", "…"))]` lists the spellings outright when
-/// no mirror can be written. Both report through this same field, so no rendering can tell the
-/// three routes apart.
-pub trait Values {
-    /// Every value the type accepts, in declaration order.
-    const VARIANTS: &'static [&'static str];
-}
-
-/// One end of the range a numeric key accepts, in the form it was written.
-///
-/// Two variants rather than one `f64`, because an `f64` holds only the integers below 2^53
-/// exactly. A bound that arrived rounded would be a *different* number than the one the field
-/// takes, which is the same reason this crate declines to publish `u64::MAX` as a `maximum`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Bound {
-    /// Written as an integer literal, as in `min = 0`.
-    Integer(i64),
-    /// Written as a floating-point literal, as in `max = 1.0`.
-    Fractional(f64),
-}
-
-/// The interval a numeric key accepts, from `#[config(range(...))]`.
-///
-/// A type says what a value *is*; this says which of those values the service will take.
-/// `sample_rate: f32` publishes `{"type": "number"}` and nothing more, so every consumer that
-/// knows the value is a fraction has been writing `minimum: 0` and `maximum: 1` itself.
-///
-/// The bounds land where the reading of [`Leaf::ty`] stops: on the field's own type for a scalar,
-/// and on the *element* for a container of numbers, because a `minimum` on a `Vec` would mean
-/// nothing and `Vec<f32>` bounds what is in the vector. That is the position [`Element`] fills for
-/// a container of structs, reached by the same walk and for the same reason.
-///
-/// **Narrowing only.** A bound looser than the one the type already justifies is dropped rather
-/// than published: `minimum` is one keyword, so `max = 100_000` on a `u16` would *replace* the
-/// exact `65535` rather than sit beside it, and the schema would then accept a file the loader
-/// refuses. A bound on a spelling this crate recognises as something other than a number is dropped
-/// for the matching reason: there is nothing there for it to mean. A spelling it recognises as
-/// *nothing* keeps it, because a newtype over an `f32` is the case the annotation exists for.
-// No `Eq`, for [`Key`]'s reason: a bound can be a float, and a float is not reflexively equal to
-// itself.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Bounds {
-    /// The smallest accepted value, from `min = …` or `exclusive_min = …`.
-    pub min: Option<Bound>,
-    /// The largest accepted value, from `max = …` or `exclusive_max = …`.
-    pub max: Option<Bound>,
-    /// Whether [`Self::min`] is itself outside the accepted range, which publishes
-    /// `exclusiveMinimum` in place of `minimum`.
-    pub min_exclusive: bool,
-    /// Whether [`Self::max`] is itself outside the accepted range, which publishes
-    /// `exclusiveMaximum` in place of `maximum`.
-    pub max_exclusive: bool,
-}
-
-/// One documented key, as the derive reports it.
-///
-/// This is what a `///` comment and a `#[config(...)]` attribute survive as. The derive always
-/// supplies string literals, which are `&'static str`; the lifetime is borrowed rather than
-/// `'static` because [`Sink::leaf`] copies every field into a [`String`] on the way in, so
-/// demanding `'static` would buy nothing and would stop a hand-written [`Describe`], such as a test
-/// harness or a fuzz oracle, from reporting keys it computed at runtime.
-#[derive(Debug, Clone, Copy)]
-pub struct Leaf<'a> {
-    /// The key's own segment after `rename`/`rename_all`, not the full path.
-    pub name: &'a str,
-    /// The `///` comment, dedented, newlines preserved. Empty when there was none.
-    pub docs: &'a str,
-    /// The field's type as written, with any `Option<…>` stripped.
-    pub ty: Option<&'a str>,
-    /// The fixed set of values the key accepts, from `#[config(values)]` or its literal form.
-    pub values: Option<&'a [&'a str]>,
-    /// The interval the key's number must fall in, from `#[config(range(...))]`. See [`Bounds`]
-    /// for where it lands and what is dropped rather than published.
-    pub bounds: Option<Bounds>,
-    /// Extra key names `serde` also accepts, from `#[serde(alias = "…")]`.
-    pub aliases: &'a [&'a str],
-    /// A `#[config(note = "…")]` annotation, reported *alongside* the observed default rather
-    /// than in place of it. The prose says what the value means; the value itself is observed.
-    pub note: Option<&'a str>,
-    /// Whether loading fails when nothing supplies this key.
-    pub required: bool,
-    /// Whether the value is secret, and so must never be rendered.
-    pub secret: bool,
-}
-
-/// The accumulator a [`Describe`] implementation writes into.
-///
-/// Only [`Schema::describe`] constructs one; a `describe` implementation receives it and reports
-/// into it.
-#[derive(Debug)]
-pub struct Sink {
-    /// The path segments currently open, innermost last.
-    prefix: Vec<String>,
-    /// The keys collected so far, in declaration order. That is the order a hand-written table
-    /// would have used, and it carries grouping that sorting destroys.
-    keys: Vec<Key>,
-    /// The paths already seen, so a collision is caught rather than duplicated into the output.
-    seen: BTreeSet<String>,
-    /// The element schema of each key that reported one, by that key's index in [`Self::keys`].
-    ///
-    /// Held beside the keys rather than among them, because an element has no path: an array index
-    /// is not a key segment and no environment variable names one. It is composed into
-    /// [`Key::constraint`] by [`Self::into_keys`], beside the constraint the key's own type
-    /// justifies. One place decides what a key accepts, which is what stops the two from
-    /// disagreeing.
-    elements: BTreeMap<usize, Map<String, Json>>,
-    /// The bounds each key reported, by that key's index in [`Self::keys`].
-    ///
-    /// Held beside the keys for [`Self::elements`]' reason and composed in the same place: a bound
-    /// is part of what a key accepts, and [`Key::constraint`] is where what a key accepts is
-    /// published. It is not a field of [`Key`] because it would be a second spelling of two
-    /// keywords already inside that object, and two spellings of one fact is what
-    /// [`Self::into_keys`] exists to prevent.
-    bounds: BTreeMap<usize, Bounds>,
-    /// The paths whose type refuses a key it did not declare, from `#[serde(deny_unknown_fields)]`,
-    /// relative to this sink, so the described type's own level is the empty string.
-    ///
-    /// Read only for a type published as an [`Element`], where the shape lands in
-    /// [`Key::constraint`] and no rendering option reaches it. Whether the *document* flags an
-    /// undeclared key stays [`JsonSchema::closed`]'s question: a Helm chart's values carry keys
-    /// belonging to the chart, and no configuration type knows about those.
-    closed: BTreeSet<String>,
-    /// How many levels are open above this sink: its own [`Self::prefix`], plus the element scope
-    /// of every sink it descends from.
-    ///
-    /// `prefix.len()` alone is not enough, because [`Self::repeated`] starts a *fresh* sink for the
-    /// element type whose prefix begins empty. A type whose elements contain itself would reset the
-    /// count every turn and recurse until the stack ran out, which is the failure [`MAX_DEPTH`]
-    /// exists to turn into a message.
-    depth: usize,
-    /// The [`Self::reload`] scopes currently open, which decide [`Key::reload`] for every key
-    /// recorded inside them.
-    reload: reload::Scopes,
-    /// How many [`Self::optional`] scopes are open. Inside any of them no key is
-    /// [`required`](Key::required), whatever its own [`Leaf::required`] says.
-    optional: usize,
-}
-
-/// What one element of a container-typed key holds.
-///
-/// [`Key::ty`] says `Vec<RouteConfig>`, and everything about that spelling except the last word is
-/// readable: it is an array, of something. The something is a name, and this crate has no type
-/// graph to look a name up in, so the type that *does* know reports it here and [`Sink::repeated`]
-/// attaches it to the key.
-///
-/// Two shapes, matching the two things a `#[derive(Describe)]` produces: a struct of named fields
-/// *has* keys, and an enum of unit variants *is* a set of values.
-#[derive(Debug, Clone, Copy)]
-#[non_exhaustive]
-pub enum Element<'a> {
-    /// The element is a type with keys of its own, meaning anything implementing [`Describe`].
-    ///
-    /// Pass its `describe`: `Element::Fields(<RouteConfig as Describe>::describe)`. It is run
-    /// into a sink of its own, and what comes back becomes one nested object schema rather than
-    /// entries in the key list. `#[config(nested)]` inside the element works unchanged, so a
-    /// `RouteTarget` under a `RouteConfig` under a `Vec` comes out three levels deep.
-    Fields(fn(&mut Sink)),
-    /// The element is a fixed set of values, meaning anything implementing [`Values`].
-    ///
-    /// Pass its variants: `Element::Choice(<Severity as Values>::VARIANTS)`. The same schema
-    /// `#[config(values)]` produces for a key, one level down.
-    ///
-    /// **A derived list says what the derive says, which is `serde`'s default wire form.** A type
-    /// whose `Deserialize` is not the derived one, typically `#[serde(try_from = "String")]` over a
-    /// case-insensitive `FromStr`, accepts spellings that are not in this list, and a schema
-    /// listing only the variants would reject a file the loader takes. That is the one thing this
-    /// crate will not publish, so do not describe such an element: `#[config(skip)]` the key, or
-    /// spell out what the `Deserialize` accepts with `#[config(element_values("…", "…"))]`, which
-    /// asks nothing of the type at all.
-    Choice(&'a [&'a str]),
-}
-
-impl Element<'_> {
-    /// This element as a JSON Schema object, ready to be grafted into the key's constraint.
-    ///
-    /// `depth` is the parent sink's, so a cycle through an element is counted the same as a cycle
-    /// through a field.
-    fn schema(self, depth: usize) -> Map<String, Json> {
-        match self {
-            Self::Choice(variants) => json_schema::choice(variants),
-            Self::Fields(describe) => {
-                let mut sink = Sink::at_depth(depth);
-                describe(&mut sink);
-                let (keys, closed) = sink.into_keys();
-                json_schema::element_object(&keys, &closed)
-            }
-        }
-    }
-}
-
-impl Sink {
-    fn new() -> Self {
-        Self::at_depth(0)
-    }
-
-    /// A sink for a type nested `depth` levels below the root.
-    fn at_depth(depth: usize) -> Self {
-        Self {
-            prefix: Vec::new(),
-            keys: Vec::new(),
-            seen: BTreeSet::new(),
-            elements: BTreeMap::new(),
-            bounds: BTreeMap::new(),
-            closed: BTreeSet::new(),
-            depth,
-            reload: reload::Scopes::default(),
-            optional: 0,
-        }
-    }
-
-    /// The keys collected here, with everything a *type* can say about them filled in, and the
-    /// levels that refuse a key they did not declare.
-    ///
-    /// The half of [`Schema::describe_at`]'s work that needs no [`Dialect`]: the two constraints
-    /// and the text form, with any element schema and any reported bounds composed into the first.
-    /// An element type's keys get this half and no more, because the other half derives environment
-    /// spellings and an element has none to derive. That is why an element is a nested schema and
-    /// not a row in the key list.
-    fn into_keys(mut self) -> (Vec<Key>, BTreeSet<String>) {
-        for (index, key) in self.keys.iter_mut().enumerate() {
-            key.constraint = json_schema::constraint(
-                key.ty.as_deref(),
-                &key.values,
-                self.elements.get(&index),
-                self.bounds.get(&index).copied(),
-            )
-            .map(Json::Object);
-            let (form, text) = json_schema::text_constraint(key.ty.as_deref(), &key.values);
-            key.text_form = form;
-            key.text_constraint = text.map(Json::Object);
-        }
-        (self.keys, self.closed)
-    }
-
-    /// Records one key at the current prefix.
-    ///
-    /// # Panics
-    /// If two fields resolve to the same key path. That is a bug in the annotations, such as a
-    /// `rename` colliding with a sibling or two `flatten`ed structs sharing a field, and not in the
-    /// input. A documentation table that silently lists a key twice is worse than one that refuses
-    /// to be generated.
-    pub fn leaf(&mut self, leaf: Leaf<'_>) {
-        let mut path = self.prefix.join(".");
-        if !path.is_empty() {
-            path.push('.');
-        }
-        path.push_str(leaf.name);
-
-        assert!(
-            self.seen.insert(path.clone()),
-            "`{path}` is described twice. Two fields resolve to one key path, so the schema \
-             cannot say which one the documentation is about."
-        );
-
-        self.keys.push(Key {
-            path,
-            env: None,
-            env_file: None,
-            secrets_file: None,
-            docs: leaf.docs.to_owned(),
-            ty: leaf.ty.map(str::to_owned),
-            values: leaf
-                .values
-                .unwrap_or_default()
-                .iter()
-                .copied()
-                .map(str::to_owned)
-                .collect(),
-            aliases: alias_paths(&self.prefix, leaf.aliases),
-            env_aliases: Vec::new(),
-            env_file_aliases: Vec::new(),
-            secrets_file_aliases: Vec::new(),
-            unreachable: None,
-            // Filled in by `describe_at`, beside the spellings: all three are derived from what
-            // the derive collected rather than collected themselves, and doing it in one place is
-            // what keeps a hand-built `Sink` from producing a key whose constraint disagrees with
-            // its type.
-            constraint: None,
-            text_constraint: None,
-            text_form: TextForm::Unknown,
-            default: None,
-            default_value: None,
-            note: leaf.note.map(str::to_owned),
-            required: leaf.required && self.optional == 0,
-            secret: leaf.secret,
-            reserved: false,
-            reload: self.reload.resolve(),
-            stated: refine::Stated::default(),
-        });
-
-        // Beside the key rather than in it, and only when there is something to hold: an
-        // unannotated key must leave `constraint` untouched, so a contract that uses neither
-        // attribute carries no trace of them.
-        if let Some(bounds) = leaf.bounds {
-            self.bounds.insert(self.keys.len() - 1, bounds);
-        }
-    }
-
-    /// Records that the type being described at this level refuses a key it did not declare.
-    ///
-    /// What `#[serde(deny_unknown_fields)]` does to the deserialiser, said in the schema. Without
-    /// it a closed struct and an open map are the same `properties` object, so a misspelt field
-    /// passes every validator. The derive reads it off the serde attribute rather than a second
-    /// annotation, so the two cannot come to disagree.
-    ///
-    /// Reported by the type, once, before or after its keys. The level it closes is the one open
-    /// when it is called, so a `#[config(nested)]` struct inside an element closes itself and not
-    /// its parent.
-    ///
-    /// It is read for a type published as an [`Element`], whose shape lands in
-    /// [`Key::constraint`] where no rendering option reaches it. For the document itself the
-    /// question belongs to [`JsonSchema::closed`], because a chart's values carry keys that no
-    /// configuration type has heard of.
-    pub fn deny_unknown_fields(&mut self) {
-        self.closed.insert(self.prefix.join("."));
-    }
-
-    /// Records every key `describe` reports as taking `class` when the configuration is reloaded.
-    ///
-    /// What `#[config(reload = "…")]` becomes: the derive wraps a container's whole body in one of
-    /// these, and an annotated field's `leaf` or `nested` call in another. Scopes nest, and **an
-    /// explicit [`Reload::Restart`] anywhere on the path wins**, over a `live` opened before it and
-    /// one opened after it alike. Nearest-wins was the alternative, and it has no answer for a
-    /// field marked `restart` holding a type that calls itself `live`: either order lets one `live`
-    /// silently override a `restart`, which is the direction in which a change is never applied. A
-    /// key that must be `live` inside a `restart` parent is expressed by moving the `restart` down
-    /// to the fields that need it.
-    ///
-    /// A key no scope covers is left undeclared. [`Schema::with_reload`] turns that into
-    /// [`Reload::Restart`] once the binary declares what it supports, so `live` is always
-    /// something an author wrote.
-    ///
-    /// ```
-    /// use terrace_config::schema::{Describe, Leaf, Reload, Schema, Sink};
-    /// # use terrace_config::Dialect;
-    ///
-    /// struct Config;
-    /// impl Describe for Config {
-    ///     fn describe(sink: &mut Sink) {
-    ///         sink.reload(Reload::Live, |sink| {
-    ///             sink.leaf(Leaf { name: "ttl_secs", docs: "", ty: Some("u64"), values: None,
-    ///                 bounds: None, aliases: &[], note: None, required: false, secret: false });
-    ///             sink.reload(Reload::Restart, |sink| {
-    ///                 sink.leaf(Leaf { name: "log_level", docs: "", ty: Some("String"),
-    ///                     values: None, bounds: None, aliases: &[], note: None,
-    ///                     required: false, secret: false });
-    ///             });
-    ///         });
-    ///     }
-    /// }
-    ///
-    /// let schema = Schema::describe::<Config>(&Dialect::new("MYAPP_"));
-    /// assert_eq!(schema.keys[0].reload, Some(Reload::Live));
-    /// assert_eq!(schema.keys[1].reload, Some(Reload::Restart));
-    /// ```
-    pub fn reload(&mut self, class: Reload, describe: impl FnOnce(&mut Self)) {
-        self.reload.open(class);
-        describe(self);
-        self.reload.close(class);
-    }
-
-    /// Records every key `describe` reports as one no layer has to supply.
-    ///
-    /// What a `#[config(nested)]` field the loader can leave out becomes: one with
-    /// `#[serde(default)]` or `#[serde(default = "…")]`, one inside a `#[serde(default)]`
-    /// container, or an `Option`. The derive wraps that field's `nested` call in one of these. A
-    /// `#[serde(flatten)]` field gets one only when it is an `Option`, which serde leaves `None`
-    /// when its keys are missing: any other flattened field reads its keys from the parent's own
-    /// map and is refused when one is missing, whatever `default` it carries.
-    ///
-    /// [`Leaf::required`] is a property of the field inside its own type, and a type does not know
-    /// where it is used. `RateLimitPolicy { per_minute: u32 }` reports `per_minute` as required,
-    /// and that is true of a policy someone writes. It is not true of `rate_limit.global` when the
-    /// parent fills a missing `global` with a whole default policy: no layer has to supply
-    /// `rate_limit.global.per_minute`, and a contract saying one must sends every consumer
-    /// checking [`Key::required`] after a key the image never asks for. So a scope overrides the
-    /// leaf, and only in that direction: a key is required when its own field is and every
-    /// section above it is too.
-    ///
-    /// Scopes nest; the keys inside any open one are optional. An element sink
-    /// ([`Self::repeated`]) starts outside every scope, because an element's fields are required
-    /// of each element that is there, not of the key holding them.
-    ///
-    /// ```
-    /// use terrace_config::schema::{Describe, Leaf, Schema, Sink};
-    /// # use terrace_config::Dialect;
-    ///
-    /// struct Policy;
-    /// impl Describe for Policy {
-    ///     fn describe(sink: &mut Sink) {
-    ///         sink.leaf(Leaf { name: "per_minute", docs: "", ty: Some("u32"), values: None,
-    ///             bounds: None, aliases: &[], note: None, required: true, secret: false });
-    ///     }
-    /// }
-    ///
-    /// struct Config;
-    /// impl Describe for Config {
-    ///     fn describe(sink: &mut Sink) {
-    ///         sink.nested("strict", <Policy as Describe>::describe);
-    ///         sink.optional(|sink| sink.nested("global", <Policy as Describe>::describe));
-    ///     }
-    /// }
-    ///
-    /// let schema = Schema::describe::<Config>(&Dialect::new("MYAPP_"));
-    /// assert_eq!(schema.keys[0].path, "strict.per_minute");
-    /// assert!(schema.keys[0].required);
-    /// assert_eq!(schema.keys[1].path, "global.per_minute");
-    /// assert!(!schema.keys[1].required);
-    /// ```
-    pub fn optional(&mut self, describe: impl FnOnce(&mut Self)) {
-        self.optional += 1;
-        describe(self);
-        self.optional -= 1;
-    }
-
-    /// Records a subtree under `segment`.
-    ///
-    /// # Panics
-    /// If nesting exceeds 32 levels, which means the type contains itself and has no finite set
-    /// of keys to report.
-    pub fn nested(&mut self, segment: &str, describe: impl FnOnce(&mut Self)) {
-        assert!(
-            self.depth < MAX_DEPTH,
-            "`{}` nests more than {MAX_DEPTH} levels deep. A configuration type that contains \
-             itself has no finite set of keys.",
-            self.prefix.join(".")
-        );
-        self.prefix.push(segment.to_owned());
-        self.depth += 1;
-        describe(self);
-        self.depth -= 1;
-        self.prefix.pop();
-    }
-
-    /// Records one key whose value is a container, with what one element of it holds.
-    ///
-    /// [`Self::leaf`] with the one thing a type spelling cannot supply. `Vec<RouteConfig>` is
-    /// already read as an array. This fills in the element, and the result is a nested schema on
-    /// [`Key::constraint`]: `items` for a sequence and `additionalProperties` for a map, composed
-    /// through both when they are stacked, so `HashMap<String, HashSet<Method>>` reaches the enum.
-    ///
-    /// **It adds one key and no more.** An element has no path: an array index is not a key
-    /// segment, and `PREFIX_ROUTES__0__NAME` names nothing the loader would read. So the element's
-    /// own fields never become entries in the schema's key list, and a consumer walking that list
-    /// sees one key, `routes`, whose constraint says more.
-    ///
-    /// The element schema is dropped, and the key described exactly as [`Self::leaf`] would
-    /// describe it, when [`Leaf::ty`] is not a container this crate reads. A schema saying `routes`
-    /// is an object because its element is a struct would be worse than saying nothing.
-    ///
-    /// ```
-    /// # use terrace_config::Terrace;
-    /// use terrace_config::schema::{Describe, Element, Leaf, Sink};
-    ///
-    /// struct Route;
-    /// impl Describe for Route {
-    ///     fn describe(sink: &mut Sink) {
-    ///         sink.leaf(Leaf { name: "name", docs: "What the route is called.", ty: Some("String"),
-    ///             values: None, bounds: None, aliases: &[], note: None, required: true,
-    ///             secret: false });
-    ///     }
-    /// }
-    ///
-    /// struct Config;
-    /// impl Describe for Config {
-    ///     fn describe(sink: &mut Sink) {
-    ///         sink.repeated(
-    ///             Leaf { name: "routes", docs: "", ty: Some("Vec<Route>"), values: None,
-    ///                 bounds: None, aliases: &[], note: None, required: false, secret: false },
-    ///             Element::Fields(<Route as Describe>::describe),
-    ///         );
-    ///     }
-    /// }
-    ///
-    /// let schema = Terrace::new("MYSERVICE_").schema::<Config>();
-    ///
-    /// // One key, not two: `routes.name` is not a key anybody can set.
-    /// assert_eq!(schema.keys.len(), 1);
-    /// let constraint = schema.keys[0].constraint.as_ref().expect("an array of described routes");
-    /// assert_eq!(constraint["items"]["properties"]["name"]["type"], "string");
-    /// ```
-    ///
-    /// # Panics
-    /// As [`Self::leaf`] for a repeated key path, and as [`Self::nested`] for a type that contains
-    /// itself. An element type holding a container of itself is cyclic in exactly the same way a
-    /// field of itself is.
-    pub fn repeated(&mut self, leaf: Leaf<'_>, element: Element<'_>) {
-        self.leaf(leaf);
-        // `leaf` pushes exactly one key, and panics rather than pushing none, so the element
-        // belongs to the key that is now last.
-        let index = self.keys.len() - 1;
-
-        assert!(
-            self.depth < MAX_DEPTH,
-            "`{}` nests more than {MAX_DEPTH} levels deep. A configuration type whose elements \
-             contain itself has no finite shape to describe.",
-            self.keys[index].path
-        );
-        self.elements.insert(index, element.schema(self.depth + 1));
-    }
-}
 
 /// One key a configuration can carry, in every spelling that can supply it.
 ///
@@ -1143,8 +623,10 @@ impl Schema {
     /// loader variables as well, which a bare [`Dialect`] does not know about.
     ///
     /// # Panics
-    /// As [`Sink::leaf`] and [`Sink::nested`]: two fields resolving to one key path, or a type
-    /// that contains itself.
+    /// If two fields resolve to one key path, if the type reports something this version cannot
+    /// read, or if it opens more than [`MAX_DEPTH`](terrace_describe::MAX_DEPTH) levels below one
+    /// another, which a type containing itself does. Every nested field, flattened field and
+    /// element type opens a level, so a finite type that is deep enough panics too.
     #[must_use]
     pub fn describe<T: Describe + ?Sized>(dialect: &Dialect) -> Self {
         Self::describe_at::<T>(dialect, "")
@@ -1166,19 +648,15 @@ impl Schema {
     /// has already been built and only part of it is wanted.
     ///
     /// # Panics
-    /// As [`Sink::leaf`] and [`Sink::nested`]: two fields resolving to one key path, or a type
-    /// that contains itself.
+    /// If two fields resolve to one key path, if the type reports something this version cannot
+    /// read, or if it opens more than [`MAX_DEPTH`](terrace_describe::MAX_DEPTH) levels below one
+    /// another, which a type containing itself does. Every nested field, flattened field and
+    /// element type opens a level, and every segment of `root` counts as one already open, so a
+    /// finite type that is deep enough panics too.
     #[must_use]
     pub fn describe_at<T: Describe + ?Sized>(dialect: &Dialect, root: &str) -> Self {
-        let mut sink = Sink::new();
-        sink.prefix = root
-            .split('.')
-            .filter(|segment| !segment.is_empty())
-            .map(ToOwned::to_owned)
-            .collect();
-        // A root is levels already open, and they count towards the cycle bound like any other.
-        sink.depth = sink.prefix.len();
-        T::describe(&mut sink);
+        let mut collector = Collector::at(root);
+        collector.read(&Description::of_at::<T>(root));
 
         // The constraints and the text form come back filled in: they are what a type says, and
         // need no dialect. Everything below is what a *dialect* says, which is the half an element
@@ -1186,7 +664,7 @@ impl Schema {
         // this is the *document*, and whether an undeclared key in it is an error is
         // `JsonSchema::closed`'s question, which a chart's values answer differently from the type
         // they configure.
-        let (mut keys, _closed) = sink.into_keys();
+        let (mut keys, _closed) = collector.into_keys();
         for key in &mut keys {
             let (env, canonical_reason) = env_spelling(dialect, &key.path);
             key.env = env;
@@ -1378,10 +856,7 @@ impl Schema {
     /// # struct Config;
     /// # impl terrace_config::schema::Describe for Config {
     /// #     fn describe(sink: &mut terrace_config::schema::Sink) {
-    /// #         sink.leaf(terrace_config::schema::Leaf {
-    /// #             name: "ttl_secs", docs: "", ty: Some("u64"), values: None, bounds: None,
-    /// #             aliases: &[], note: None, required: false, secret: false,
-    /// #         });
+    /// #         sink.leaf(terrace_config::schema::Leaf::new("ttl_secs").ty("u64"));
     /// #     }
     /// # }
     /// let mut defaults = Dict::new();
@@ -1468,15 +943,13 @@ impl Schema {
     /// # struct Csp;
     /// # impl Describe for Csp {
     /// #     fn describe(sink: &mut Sink) {
-    /// #         sink.leaf(Leaf { name: "csp", docs: "", ty: None, values: None, bounds: None,
-    /// #             aliases: &[], note: None, required: false, secret: false });
+    /// #         sink.leaf(Leaf::new("csp"));
     /// #     }
     /// # }
     /// # struct Github;
     /// # impl Describe for Github {
     /// #     fn describe(sink: &mut Sink) {
-    /// #         sink.leaf(Leaf { name: "github", docs: "", ty: None, values: None, bounds: None,
-    /// #             aliases: &[], note: None, required: false, secret: false });
+    /// #         sink.leaf(Leaf::new("github"));
     /// #     }
     /// # }
     /// let terrace = Terrace::new("PORTFOLIO_");
@@ -1695,18 +1168,6 @@ fn render_value(value: &figment::value::Value, depth: usize) -> Option<String> {
             format!("{{ {} }}", rendered.join(", "))
         }
     })
-}
-
-/// The alias names of a leaf, as full key paths under the currently open prefix.
-fn alias_paths(prefix: &[String], aliases: &[&str]) -> Vec<String> {
-    let mut head = prefix.join(".");
-    if !head.is_empty() {
-        head.push('.');
-    }
-    aliases
-        .iter()
-        .map(|alias| format!("{head}{alias}"))
-        .collect()
 }
 
 /// Whether an operating system could hold an environment variable of this name.

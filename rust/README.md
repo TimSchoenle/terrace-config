@@ -236,7 +236,7 @@ and in audience.
 |---------|----------|------|
 | `loader` (default) | `Terrace`, the three providers, `Loaded`/`Sources` | `figment` |
 | `reload` | `reload::run`, the rebuild supervisor | `tokio`, `notify`, `tracing` |
-| `schema` | `schema::Schema` and the `Describe` derive | `serde_json`, the macro crate |
+| `schema` | `schema::Schema` and the `Describe` derive | `serde_json`, `regex`, `terrace-describe` |
 | `schema-cli` | `schema::cli`, the `--format` generator program | nothing `schema` did not already pull |
 | `explain` | `Terrace::explain`, which layer supplied each key | nothing |
 | `testing` | `testing::Harness`, the jail | `figment/test` |

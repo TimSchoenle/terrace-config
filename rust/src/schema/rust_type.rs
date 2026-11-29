@@ -289,6 +289,7 @@ fn approximate(bound: Bound) -> f64 {
     match bound {
         Bound::Integer(value) => value as f64,
         Bound::Fractional(value) => value,
+        unknown => unreadable(unknown),
     }
 }
 
@@ -297,7 +298,14 @@ fn number(bound: Bound) -> Json {
     match bound {
         Bound::Integer(value) => json!(value),
         Bound::Fractional(value) => json!(value),
+        unknown => unreadable(unknown),
     }
+}
+
+/// Refuses a bound this version does not know. Dropping it would publish a wider range than the
+/// type reported.
+fn unreadable(bound: Bound) -> ! {
+    panic!("this version of terrace-config cannot read the bound a type reported: {bound:?}")
 }
 
 /// The keywords an integer spelling justifies, bounds included where they are exact.

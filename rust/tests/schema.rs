@@ -937,17 +937,7 @@ fn nesting_to_the_limit_is_allowed() {
         fn describe(sink: &mut terrace_config::schema::Sink) {
             fn down(sink: &mut terrace_config::schema::Sink, left: usize) {
                 if left == 0 {
-                    sink.leaf(terrace_config::schema::Leaf {
-                        name: "bottom",
-                        docs: "",
-                        ty: None,
-                        values: None,
-                        bounds: None,
-                        aliases: &[],
-                        note: None,
-                        required: true,
-                        secret: false,
-                    });
+                    sink.leaf(terrace_config::schema::Leaf::new("bottom").required(true));
                 } else {
                     sink.nested("d", move |sink| down(sink, left - 1));
                 }
@@ -1770,17 +1760,7 @@ fn a_key_that_cannot_be_bare_is_quoted() {
     struct Renamed;
     impl Describe for Renamed {
         fn describe(sink: &mut Sink) {
-            sink.leaf(Leaf {
-                name: "log level",
-                docs: "",
-                ty: Some("String"),
-                values: None,
-                bounds: None,
-                aliases: &[],
-                note: None,
-                required: true,
-                secret: false,
-            });
+            sink.leaf(Leaf::new("log level").ty("String").required(true));
         }
     }
 
@@ -1949,17 +1929,7 @@ fn an_unknown_type_constrains_nothing() {
     struct Opaque;
     impl Describe for Opaque {
         fn describe(sink: &mut Sink) {
-            sink.leaf(Leaf {
-                name: "pool",
-                docs: "",
-                ty: Some("crate::db::Pool"),
-                values: None,
-                bounds: None,
-                aliases: &[],
-                note: None,
-                required: false,
-                secret: false,
-            });
+            sink.leaf(Leaf::new("pool").ty("crate::db::Pool"));
         }
     }
 
@@ -2288,17 +2258,7 @@ fn a_reported_element_on_a_key_that_is_not_a_container_is_dropped() {
     impl Describe for Mistaken {
         fn describe(sink: &mut Sink) {
             sink.repeated(
-                Leaf {
-                    name: "route",
-                    docs: "",
-                    ty: Some("RouteConfig"),
-                    values: None,
-                    bounds: None,
-                    aliases: &[],
-                    note: None,
-                    required: false,
-                    secret: false,
-                },
+                Leaf::new("route").ty("RouteConfig"),
                 Element::Fields(<Route as Describe>::describe),
             );
         }
@@ -2319,17 +2279,7 @@ fn an_element_that_contains_itself_is_refused_rather_than_overflowing_the_stack(
     impl Describe for Cyclic {
         fn describe(sink: &mut Sink) {
             sink.repeated(
-                Leaf {
-                    name: "children",
-                    docs: "",
-                    ty: Some("Vec<Cyclic>"),
-                    values: None,
-                    bounds: None,
-                    aliases: &[],
-                    note: None,
-                    required: false,
-                    secret: false,
-                },
+                Leaf::new("children").ty("Vec<Cyclic>"),
                 Element::Fields(Self::describe),
             );
         }
@@ -2856,5 +2806,168 @@ fn a_container_of_leaves_is_read_without_an_attribute() {
     assert_eq!(
         constraint(&schema, "labels")["additionalProperties"]["type"],
         json!("integer")
+    );
+}
+
+// ---- scopes, reported by hand ----
+
+/// A scope says something about the keys inside it and nothing about the keys beside it, and an
+/// element is outside every scope: its fields are required of each element that is there, whether
+/// or not the key holding them has to be.
+#[test]
+fn a_scope_covers_its_own_keys_and_stops_at_an_element() {
+    struct Item;
+    impl Describe for Item {
+        fn describe(sink: &mut Sink) {
+            sink.leaf(Leaf::new("name").ty("String").required(true));
+        }
+    }
+
+    struct Scoped;
+    impl Describe for Scoped {
+        fn describe(sink: &mut Sink) {
+            sink.optional(|sink| {
+                sink.nested("inner", Item::describe);
+                sink.repeated(
+                    Leaf::new("items").ty("Vec<Item>").required(true),
+                    Element::Fields(Item::describe),
+                );
+            });
+            sink.reload(terrace_config::schema::Reload::Live, |sink| {
+                sink.leaf(Leaf::new("live").ty("u8"));
+                sink.reload(terrace_config::schema::Reload::Restart, |sink| {
+                    sink.leaf(Leaf::new("restart").ty("u8"));
+                });
+            });
+            sink.leaf(Leaf::new("beside").ty("u8").required(true));
+        }
+    }
+
+    let schema = Schema::describe::<Scoped>(&Terrace::new("T_").dialect());
+    let seen: Vec<_> = schema
+        .keys
+        .iter()
+        .map(|key| (key.path.as_str(), key.required, key.reload))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("inner.name", false, None),
+            ("items", false, None),
+            ("live", false, Some(terrace_config::schema::Reload::Live)),
+            (
+                "restart",
+                false,
+                Some(terrace_config::schema::Reload::Restart)
+            ),
+            ("beside", true, None),
+        ]
+    );
+    let items = schema.keys[1].constraint.as_ref().expect("an array");
+    assert_eq!(items["items"]["required"], serde_json::json!(["name"]));
+}
+
+// ---- a library that depends on terrace-describe alone ----
+
+/// What a library that names only `terrace-describe` publishes.
+mod library {
+    use std::collections::BTreeMap;
+
+    use terrace_describe::{Describe, Refine, Refinement};
+
+    #[derive(Describe)]
+    #[serde(rename_all = "lowercase")]
+    pub(crate) enum Level {
+        Info,
+        Warn,
+    }
+
+    #[derive(Describe)]
+    #[serde(deny_unknown_fields)]
+    pub(crate) struct Document {
+        url: String,
+    }
+
+    #[derive(Describe)]
+    pub(crate) struct Legal {
+        /// Every document.
+        #[config(element)]
+        documents: BTreeMap<String, Document>,
+        #[config(values)]
+        level: Level,
+        #[config(range(min = 1, max = 5))]
+        tries: u8,
+    }
+
+    pub(crate) struct Rules;
+
+    impl Refine for Rules {
+        fn refinements(&self) -> Vec<(String, Refinement)> {
+            vec![(
+                "documents".to_owned(),
+                Refinement::RequiredEntries(["terms".to_owned()].into()),
+            )]
+        }
+    }
+}
+
+/// `terrace_config` under another name, for `#[config(crate = "…")]`.
+mod facade {
+    pub(crate) use terrace_config as renamed;
+}
+
+/// An application's own derive nests a library's, and reads everything the library reported.
+#[test]
+fn a_librarys_description_composes_with_an_applications() {
+    #[derive(Describe)]
+    #[config(crate = "crate::facade::renamed")]
+    struct Host {
+        #[config(nested)]
+        legal: library::Legal,
+    }
+
+    let schema = Schema::describe::<Host>(&Terrace::new("T_").dialect())
+        .refine_with("legal", &library::Rules)
+        .expect("the library's rules apply");
+    let paths: Vec<_> = schema.keys.iter().map(|key| key.path.as_str()).collect();
+    assert_eq!(paths, ["legal.documents", "legal.level", "legal.tries"]);
+
+    let documents = schema.keys[0].constraint.as_ref().expect("a map");
+    assert_eq!(documents["required"], json!(["terms"]));
+    let document = &documents["additionalProperties"];
+    assert_eq!(document["required"], json!(["url"]));
+    assert_eq!(document["additionalProperties"], json!(false));
+    assert_eq!(schema.keys[0].docs, "Every document.");
+    assert_eq!(schema.keys[1].values, ["info", "warn"]);
+    let tries = schema.keys[2].constraint.as_ref().expect("a number");
+    assert_eq!(
+        (&tries["minimum"], &tries["maximum"]),
+        (&json!(1), &json!(5))
+    );
+}
+
+/// Unknown variants are refused where they are read, but a struct's new field is read by nobody, so
+/// a `terrace-describe` that adds one would compile and drop what it says from every schema.
+///
+/// When this fails, read the new field in `Collector::field` or `rust_type`, then update the text.
+#[test]
+fn every_field_a_description_carries_is_one_this_version_reads() {
+    use terrace_config::schema::{Bound, Bounds};
+
+    struct Full;
+    impl Describe for Full {
+        fn describe(sink: &mut Sink) {
+            let bounds = Bounds::new().min(Bound::Integer(1)).max(Bound::Integer(2));
+            sink.leaf(Leaf::new("n").bounds(bounds));
+        }
+    }
+    assert_eq!(
+        format!("{:?}", terrace_describe::Description::of::<Full>()),
+        concat!(
+            r#"Description { nodes: [Field(Field { name: "n", docs: "", ty: None, values: [], "#,
+            "bounds: Some(Bounds { min: Some(Integer(1)), max: Some(Integer(2)), ",
+            "min_exclusive: false, max_exclusive: false }), aliases: [], note: None, ",
+            "required: false, secret: false, element: None })] }",
+        )
     );
 }

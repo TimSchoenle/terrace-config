@@ -34,6 +34,13 @@ struct Github {
 }
 ```
 
+A **library** that publishes a configuration struct depends on
+[`terrace-describe`](https://github.com/TimSchoenle/terrace-config/tree/main/describe) instead, and
+derives `terrace_describe::Describe`: the same trait and the same attributes. It then keeps working
+with every `terrace-config` release that names the same `terrace-describe` tag. Cargo does not unify
+two tags of one repository, so a library on another tag fails to compile with *the trait `Describe`
+is not implemented*.
+
 | Attribute | Effect |
 |-----------|--------|
 | `#[config(nested)]` | Recurse into the field's type instead of treating it as a leaf |
@@ -183,9 +190,16 @@ Three things worth knowing before reaching for a list:
 
 ## The accepted set is the deserialiser's answer, not the type's
 
-Two shapes are refused outright, because in both the derived variants provably are not the wire
-form:
+A variant's `#[serde(alias = "…")]` is one more accepted value. What provably is not read the way
+the derive would report it is refused outright:
 
+- a **struct** carrying `#[serde(from)]`, `try_from` or `transparent`: it is not read from its own
+  fields. When it is read from a type with keys, derive `Describe` there and implement it here by
+  hand, calling that one. When it is read from a single value, describe that value from the field
+  holding it, with `values(…)` or `range(…)`;
+- an **enum** carrying `#[serde(tag)]`, `content` or `untagged`, or a **variant** carrying `untagged`,
+  `with` or `deserialize_with`: it is not read from a string;
+- a **variant** carrying `#[serde(other)]`: it reads every string, so the values are not a fixed set;
 - an **enum** carrying `#[serde(try_from = "…")]` or `#[serde(from = "…")]` cannot derive `Values`
   at all: its `Deserialize` reads a different type and converts;
 - a **field** carrying `#[serde(with = "…")]` or `#[serde(deserialize_with = "…")]` cannot take a
