@@ -288,7 +288,9 @@ impl RangeOpts {
     /// looks like. Each end is settable once, though, because `min = 0, exclusive_min = 1` is two
     /// answers to one question and picking either would be the silent wrong answer this derive
     /// refuses everywhere else.
-    pub(crate) fn extend(&mut self, list: &MetaList) -> syn::Result<()> {
+    ///
+    /// On a `skipped` field, which emits no bounds, setting an end twice does no harm.
+    pub(crate) fn extend(&mut self, list: &MetaList, skipped: bool) -> syn::Result<()> {
         let bounds = nested_metas(list)?;
         if bounds.is_empty() {
             return Err(syn::Error::new_spanned(
@@ -327,7 +329,7 @@ impl RangeOpts {
                 Edge::Lower => &mut self.min,
                 Edge::Upper => &mut self.max,
             };
-            if held.is_some() {
+            if held.is_some() && !skipped {
                 return Err(syn::Error::new_spanned(
                     nv,
                     format!(
@@ -401,8 +403,12 @@ pub(crate) fn bound_literal(expr: &Expr) -> syn::Result<BoundLit> {
 
     match lit {
         Lit::Int(int) => {
-            let value: i64 = int.base10_parse()?;
-            Ok(BoundLit::Integer(if negated { -value } else { value }))
+            // With its sign, because `i64::MIN` has no positive counterpart to negate.
+            let sign = if negated { "-" } else { "" };
+            format!("{sign}{}", int.base10_digits())
+                .parse()
+                .map(BoundLit::Integer)
+                .map_err(|error| syn::Error::new_spanned(int, error))
         }
         Lit::Float(float) => {
             let value: f64 = float.base10_parse()?;
@@ -459,11 +465,15 @@ impl FieldOpts {
             }
         }
 
-        for meta in attr_metas(&field.attrs, "config")? {
+        let config = attr_metas(&field.attrs, "config")?;
+        // Before the rest is read, because it decides whether a contradiction there matters.
+        opts.skip |=
+            (config.iter()).any(|meta| matches!(meta, Meta::Path(path) if path.is_ident("skip")));
+        for meta in config {
             match &meta {
                 Meta::Path(path) if path.is_ident("nested") => opts.nested = true,
                 Meta::Path(path) if path.is_ident("secret") => opts.secret = true,
-                Meta::Path(path) if path.is_ident("skip") => opts.skip = true,
+                Meta::Path(path) if path.is_ident("skip") => {}
                 Meta::Path(path) if path.is_ident("values") => {
                     opts.set_values(ValueList::Trait, field)?;
                 }
@@ -488,7 +498,7 @@ impl FieldOpts {
                     opts.set_element(ElementKind::Choice(ValueList::From(Box::new(named))), field)?;
                 }
                 Meta::List(list) if list.path.is_ident("range") => {
-                    opts.range.get_or_insert_default().extend(list)?;
+                    opts.range.get_or_insert_default().extend(list, opts.skip)?;
                 }
                 // The literal forms. `range` is the precedent: an option that takes arguments is
                 // a `Meta::List`, and the bare `Meta::Path` spelling keeps the meaning it had.
@@ -637,6 +647,7 @@ impl FieldOpts {
     /// the derive to pick, which is the silent wrong answer this crate refuses everywhere else.
     pub(crate) fn set_element(&mut self, kind: ElementKind, field: &Field) -> syn::Result<()> {
         match &self.element {
+            _ if self.skip => Ok(()),
             Some(held) if held.attribute() != kind.attribute() => Err(syn::Error::new_spanned(
                 field,
                 "`#[config(element)]` and `#[config(element_values)]` describe the same element \
@@ -667,7 +678,8 @@ impl FieldOpts {
     /// `values` reports the field type's own `Values` implementation and a list reports the list,
     /// and a field asking for both leaves the derive to pick.
     pub(crate) fn set_values(&mut self, source: ValueList, field: &Field) -> syn::Result<()> {
-        if let Some(held) = &self.values
+        if !self.skip
+            && let Some(held) = &self.values
             && *held != source
         {
             return Err(syn::Error::new_spanned(

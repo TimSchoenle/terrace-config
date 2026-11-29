@@ -1138,12 +1138,18 @@ fn a_variants_aliases_are_accepted_values_too() {
 
 #[test]
 fn the_smallest_integer_is_a_bound() {
-    let body = generated("struct S { #[config(range(min = -9223372036854775808))] n: i64 }");
-    assert!(body.contains("9223372036854775808i64"), "{body}");
-    for outside in ["9223372036854775808", "-9223372036854775809"] {
-        rejected(&format!(
-            "struct S {{ #[config(range(min = {outside}))] n: i64 }}"
+    // `syn` reads a negative number as one literal at the end of the list and as a negation before
+    // a comma, so both positions are covered.
+    for rest in ["", ",", ", max = 0"] {
+        let body = generated(&format!(
+            "struct S {{ #[config(range(min = -9223372036854775808{rest}))] n: i64 }}"
         ));
+        assert!(body.contains("9223372036854775808i64"), "{body}");
+        for outside in ["9223372036854775808", "-9223372036854775809"] {
+            rejected(&format!(
+                "struct S {{ #[config(range(min = {outside}{rest}))] n: i64 }}"
+            ));
+        }
     }
 }
 
@@ -1223,4 +1229,28 @@ fn an_option_with_a_custom_deserialiser_is_required_unless_it_has_a_default() {
             "{attribute}: {body}"
         );
     }
+}
+
+#[test]
+fn skip_is_a_fix_for_contradicting_attributes_wherever_it_is_written() {
+    for contradiction in [
+        "values, values(\"x\")",
+        "element, element_values",
+        "range(min = 0, exclusive_min = 1)",
+    ] {
+        rejected(&format!(
+            "struct S {{ #[config({contradiction})] v: Vec<u8> }}"
+        ));
+        for attributes in [
+            format!("#[config(skip, {contradiction})]"),
+            format!("#[config({contradiction}, skip)]"),
+            format!("#[config({contradiction})] #[serde(skip)]"),
+        ] {
+            let body = generated(&format!("struct S {{ {attributes} v: Vec<u8> }}"));
+            assert!(!body.contains("Leaf"), "{attributes}: {body}");
+        }
+    }
+    // What cannot be read is still an error.
+    rejected("struct S { #[config(skip, range(min = \"x\"))] v: u8 }");
+    rejected("struct S { #[config(skip, unknown)] v: u8 }");
 }
