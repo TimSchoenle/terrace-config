@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/TimSchoenle/terrace-config/compare/terrace-describe-v1.0.0...terrace-describe-v1.0.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **describe:** keep the sink intact when a callback panics ([#435](https://github.com/TimSchoenle/terrace-config/issues/435)) ([3b47094](https://github.com/TimSchoenle/terrace-config/commit/3b470941fa46d7e32cb416a63be86a768ea89c16))
+
 ## 1.0.0 (2026-11-29)
 
 
