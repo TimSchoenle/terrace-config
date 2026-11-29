@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.19.0](https://github.com/TimSchoenle/terrace-config/compare/v0.18.3...v0.19.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* a library implementing `Describe` for applications on another terrace-config tag depends on `terrace-describe`. `Leaf` and `Bounds` are `#[non_exhaustive]`: a hand-written `Describe` builds them with `Leaf::new(name)` and `Bounds::new()`. The derive rejects structs with `#[serde(from, try_from, transparent)]`, enums with `tag`, `content` or `untagged`, and variants with `untagged`, `with`, `deserialize_with` or `other`. Variant aliases are accepted values, and an `Option` with a custom deserialiser and no default is required. A flattened field counts toward the limit of 32 levels.
+
+### Features
+
+* take the schema interface from terrace-describe ([fdc807e](https://github.com/TimSchoenle/terrace-config/commit/fdc807eae427d6ac078de56abe00af5944fb81fe))
+
+
+### Dependencies
+
+* **deps:** update rust crate jsonschema to v0.63.1 ([#418](https://github.com/TimSchoenle/terrace-config/issues/418)) ([48aedd6](https://github.com/TimSchoenle/terrace-config/commit/48aedd68ac285c21ad3b4d72f5808941a934a83e))
+
 ## [0.18.3](https://github.com/TimSchoenle/terrace-config/compare/v0.18.2...v0.18.3) (2026-11-22)
 
 

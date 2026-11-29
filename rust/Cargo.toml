@@ -2,7 +2,7 @@
 
 [package]
 name = "terrace-config"
-version = "0.18.3"
+version = "0.19.0"
 edition = "2024"
 authors = ["Tim Schönle"]
 license = "MIT"
