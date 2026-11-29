@@ -2963,6 +2963,11 @@ fn every_field_a_description_carries_is_one_this_version_reads() {
     }
     assert_eq!(
         format!("{:?}", terrace_describe::Description::of::<Full>()),
-        "Description { nodes: [Field(Field { name: \"n\", docs: \"\", ty: None, values: [],          bounds: Some(Bounds { min: Some(Integer(1)), max: Some(Integer(2)),          min_exclusive: false, max_exclusive: false }), aliases: [], note: None,          required: false, secret: false, element: None })] }"
+        concat!(
+            r#"Description { nodes: [Field(Field { name: "n", docs: "", ty: None, values: [], "#,
+            "bounds: Some(Bounds { min: Some(Integer(1)), max: Some(Integer(2)), ",
+            "min_exclusive: false, max_exclusive: false }), aliases: [], note: None, ",
+            "required: false, secret: false, element: None })] }",
+        )
     );
 }
