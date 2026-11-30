@@ -10,7 +10,7 @@
 
 FROM ghcr.io/timschoenle/terrace-contract:0.12 AS terrace-contract
 
-FROM eclipse-temurin:25.0.5.1_2-jdk-noble@sha256:c7eef3dfeb81468533ea48c67bddaa8c7ca916454259e4d0d734d12bcff8e125 AS build
+FROM eclipse-temurin:25.0.5.1_2-jdk-noble@sha256:b16481250fe4e550ff0401da932ac05e43ea46bbff64d1a91141009a43d2c9ce AS build
 COPY --from=terrace-contract /terrace-contract /usr/local/bin/terrace-contract
 ENV TERRACE_CONTRACT_BIN=/usr/local/bin/terrace-contract
 # Read by `terraceContract` as app.revision and app.created; unset leaves them out.
