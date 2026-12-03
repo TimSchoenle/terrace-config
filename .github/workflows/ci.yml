@@ -31,6 +31,8 @@ jobs:
     outputs:
       java: ${{ steps.filter.outputs.java }}
       producer-python: ${{ steps.filter.outputs.producer-python }}
+      # `false` only in the middle of a pull-request stack; `stack tier` says why.
+      heavy: ${{ steps.stack.outputs.heavy }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -52,6 +54,35 @@ jobs:
             producer-python:
               - 'spec/**'
               - 'cli/**'
+      # Each pull request in a stack runs this workflow, so one push near the bottom of a stack
+      # re-runs it once per pull request above. The expensive tier (coverage, the feature sets,
+      # fuzz, msrv) runs only where its verdict decides something: on the lowest unmerged pull
+      # request, which merges next, and on the top one, which carries the whole change. The middle
+      # of the stack keeps every cheap correctness gate.
+      #
+      # Safe only because a stack merges bottom-up: each pull request becomes the lowest before it
+      # can merge, and landing the one below rebases it, a push that re-runs this workflow with the
+      # full tier. Outside a stack (a push, `workflow_dispatch`, an unstacked pull request) `stack`
+      # is absent and the full tier always runs.
+      - name: stack tier
+        id: stack
+        env:
+          STACKED: ${{ github.event.pull_request.stack != null }}
+          LOWEST: ${{ github.event.pull_request.stack.base.ref == github.event.pull_request.base.ref }}
+          TOP: ${{ github.event.pull_request.stack.position == github.event.pull_request.stack.size }}
+          POSITION: ${{ github.event.pull_request.stack.position }}
+          SIZE: ${{ github.event.pull_request.stack.size }}
+        run: |
+          set -euo pipefail
+          if [ "$STACKED" != "true" ] || [ "$LOWEST" = "true" ] || [ "$TOP" = "true" ]; then
+            heavy=true
+          else
+            heavy=false
+          fi
+          echo "heavy=$heavy" >> "$GITHUB_OUTPUT"
+          if [ "$STACKED" = "true" ]; then
+            echo "::notice::stacked pull request $POSITION of $SIZE: expensive tier $heavy"
+          fi
 
   fmt:
     name: fmt
@@ -134,6 +165,8 @@ jobs:
   # the same tests as the `cli` job's `cargo test`.
   coverage-rust:
     name: coverage (${{ matrix.workspace }})
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -172,6 +205,8 @@ jobs:
   # `cargo test --all-features` passed while `cargo doc` did not.
   features:
     name: features (${{ matrix.features }})
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -243,6 +278,8 @@ jobs:
   # running `cargo fuzz run` for hours.
   fuzz:
     name: fuzz
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -406,7 +443,7 @@ jobs:
   coverage-java:
     name: coverage (java)
     needs: [changes, terrace-contract-bin]
-    if: needs.changes.outputs.java == 'true'
+    if: needs.changes.outputs.java == 'true' && needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -468,6 +505,8 @@ jobs:
 
   msrv:
     name: msrv
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
