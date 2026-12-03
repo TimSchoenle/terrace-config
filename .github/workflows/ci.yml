@@ -38,12 +38,18 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
+      # Full history so `dorny/paths-filter` below finds the base branch locally.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
+          # Empty: diff with git against the base branch instead of listing the pull request's files
+          # through the API. Every run of every pull request in a stack spends that from one shared
+          # hourly budget.
+          token: ''
           filters: |
             # `cli/` and `spec/` too: the Java build conforms every document it emits with the
             # `terrace-contract` built from this commit, against this commit's specification.
