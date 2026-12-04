@@ -153,7 +153,7 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
-      - uses: TimSchoenle/actions/actions/rust/test@cd3324e1dab3231c14d0f6d40fff4036ec63aca2 # tag=actions-rust-test-v2.0.3
+      - uses: TimSchoenle/actions/actions/rust/test@0103074813f9108bc51142caa830d66809db4c06 # tag=actions-rust-test-v2.0.4
         with:
           source_directory: rust
           # `--all-features` is what compiles the integration tests at all: they run inside
@@ -197,7 +197,7 @@ jobs:
         uses: ./.github/actions/install-oras # zizmor: ignore[self-repository] -- actionlint rejects the $/ syntax as an action without a ref.
         if: matrix.workspace == 'cli'
       - name: Run Coverage
-        uses: TimSchoenle/actions/actions/rust/coverage-codecov@cd3324e1dab3231c14d0f6d40fff4036ec63aca2 # tag=actions-rust-coverage-codecov-v2.1.3
+        uses: TimSchoenle/actions/actions/rust/coverage-codecov@0103074813f9108bc51142caa830d66809db4c06 # tag=actions-rust-coverage-codecov-v2.1.4
         env:
           ORAS_BIN: ${{ steps.oras.outputs.path }}
         with:
@@ -302,7 +302,7 @@ jobs:
         with:
           toolchain: nightly
           components: clippy
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-fuzz
       - name: Replay the corpus
@@ -473,7 +473,7 @@ jobs:
           "$bin" --version
           echo "TERRACE_CONTRACT_BIN=$bin" >> "$GITHUB_ENV"
       - name: Run Coverage
-        uses: TimSchoenle/actions/actions/java-gradle/coverage-codecov@7594d1c64de290a99195e47fc6d7b5699243b951 # tag=actions-java-gradle-coverage-codecov-v1.2.2
+        uses: TimSchoenle/actions/actions/java-gradle/coverage-codecov@0103074813f9108bc51142caa830d66809db4c06 # tag=actions-java-gradle-coverage-codecov-v1.2.3
         with:
           source_directory: java
           java_version: "25"
