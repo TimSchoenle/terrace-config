@@ -26,9 +26,22 @@ allow = [
 confidence-threshold = 0.93
 
 [bans]
-multiple-versions = "warn"
+# `deny` with an explicit skip list below: a new duplicate fails CI and gets a decision, instead of
+# joining a warning nobody reads. CI runs cargo-deny with `-D unnecessary-skip`, and the Generate
+# workflow deletes an entry on the pull request that resolves its duplicate
+# (rust/cargo-deny-prune), so the list shrinks on its own and only grows by review.
+multiple-versions = "deny"
 wildcards = "deny"
 deny = []
+
+# Duplicate versions, all transitive, recorded when this policy moved from `warn` to `deny`
+# (2026-12-04). A record of the current state, not an approval. Keep one entry per line and no
+# multi-line strings in this array: the pruning edits it line by line.
+skip = [
+    { crate = "getrandom" },
+    { crate = "r-efi" },
+    { crate = "syn" },
+]
 
 [sources]
 unknown-registry = "deny"
