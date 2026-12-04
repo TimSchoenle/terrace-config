@@ -494,20 +494,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # `-D unnecessary-skip` on each workspace keeps its deny.toml skip list honest: an entry whose
+      # duplicate is gone fails here, and the Generate workflow deletes it on the pull request that
+      # resolved it. `command-arguments`, not `arguments`: cargo-deny takes `-D` only after the
+      # subcommand.
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
           manifest-path: rust/Cargo.toml
+          command-arguments: -D unnecessary-skip
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
           manifest-path: describe/Cargo.toml
+          command-arguments: -D unnecessary-skip
       # `cli/` is a second workspace and a second dependency tree (an archive reader, a hash, a
       # YAML reader, a schema validator), none of which this action would see from the root.
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
           manifest-path: cli/Cargo.toml
+          command-arguments: -D unnecessary-skip
 
   msrv:
     name: msrv
