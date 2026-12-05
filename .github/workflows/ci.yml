@@ -28,11 +28,18 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+    # On a release pull request (see `release pull request` below) every gate here reads `false`,
+    # so the suites behind them report as skipped and only the `release` job runs.
     outputs:
-      java: ${{ steps.filter.outputs.java }}
-      producer-python: ${{ steps.filter.outputs.producer-python }}
+      java: ${{ steps.release.outputs.release != 'true' && steps.filter.outputs.java || 'false' }}
+      producer-python: ${{ steps.release.outputs.release != 'true' && steps.filter.outputs.producer-python || 'false' }}
       # `false` only in the middle of a pull-request stack; `stack tier` says why.
-      heavy: ${{ steps.stack.outputs.heavy }}
+      heavy: ${{ steps.release.outputs.release != 'true' && steps.stack.outputs.heavy || 'false' }}
+      # `true` only for a release-please pull request that changes nothing but what release-please
+      # writes. The suites skip, and `release` checks what such a pull request can still break.
+      release: ${{ steps.release.outputs.release == 'true' }}
+      # The release-please packages it bumps, space separated: any of `rust describe cli java`.
+      release-packages: ${{ steps.release.outputs.packages }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -60,6 +67,69 @@ jobs:
             producer-python:
               - 'spec/**'
               - 'cli/**'
+      # A release-please pull request bumps versions and writes changelogs and READMEs. None of
+      # that is code the suites below exercise, and every one of them already ran on the commits
+      # being released, so running them again only delays the release.
+      #
+      # Recognised by what it changes, not only by who opened it: the branch (`release-please--`,
+      # from this repository, so no fork can claim the name) says the pull request is meant to be
+      # a release, and the diff has to agree. Every file has to be one release-please writes, and
+      # in the manifests every changed line has to be a version. A human pushing a fix onto the
+      # release branch, or a release-please change that starts touching something else, falls
+      # back to the full suite instead of shipping untested. The author alone would not do: the
+      # Generate workflow's bot commits to the same branch, and an author says nothing about
+      # what the commits contain.
+      - name: release pull request
+        id: release
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          release=false
+          packages=""
+          if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [[ "$HEAD_REF" == release-please--* ]]; then
+            files="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+            # Free-form: changelogs and the READMEs the Generate workflow renders. Version-only:
+            # the manifest, the package manifests and lockfiles, and the files the config names
+            # under `extra-files`.
+            free='^(.+/)?(CHANGELOG|README)\.md$'
+            versioned='^(\.release-please-manifest\.json|(.+/)?Cargo\.(toml|lock)|java/gradle\.properties|rust/examples/service/contract\.json)$'
+            # One changed line of a version-only file: a JSON `"key": "1.2.3"`, a TOML or properties
+            # `version = "1.2.3"`, or an in-repository path dependency pinned to the same version.
+            version_line='^[+-][[:space:]]*("[^"]+": "[0-9][^"]*",?|version ?= ?"[0-9][^"]*"|version=[0-9][^[:space:]]*|[A-Za-z0-9_-]+ = \{ version = "[^"]*", path = "[^"]*" \})$'
+            if [ -z "$files" ]; then
+              echo "::notice::release branch with an empty diff: running the full suite"
+            elif other="$(grep -vE "$free|$versioned" <<<"$files")"; then
+              echo "::notice::release branch changes more than release-please writes, running the full suite:"
+              echo "$other"
+            else
+              mapfile -t manifests < <(grep -E "$versioned" <<<"$files" || true)
+              changed=""
+              if [ "${#manifests[@]}" -gt 0 ]; then
+                changed="$(git diff -U0 "$BASE_SHA...$HEAD_SHA" -- "${manifests[@]}" \
+                  | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' || true)"
+              fi
+              if [ -n "$changed" ] && unexpected="$(grep -vE "$version_line" <<<"$changed")"; then
+                echo "::notice::release branch changes more than a version, running the full suite:"
+                echo "$unexpected"
+              else
+                release=true
+                for package in rust describe cli java; do
+                  if grep -q "^$package/" <<<"$files"; then
+                    packages="$packages $package"
+                  fi
+                done
+                packages="${packages# }"
+                echo "::notice::release pull request for: ${packages:-nothing}. Suites skipped."
+              fi
+            fi
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
       # Each pull request in a stack runs this workflow, so one push near the bottom of a stack
       # re-runs it once per pull request above. The expensive tier (coverage, the feature sets,
       # fuzz, msrv) runs only where its verdict decides something: on the lowest unmerged pull
@@ -92,6 +162,8 @@ jobs:
 
   fmt:
     name: fmt
+    needs: changes
+    if: needs.changes.outputs.release != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -112,6 +184,8 @@ jobs:
 
   clippy:
     name: clippy (${{ matrix.features }})
+    needs: changes
+    if: needs.changes.outputs.release != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -140,6 +214,8 @@ jobs:
 
   test:
     name: test (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.release != 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
@@ -240,6 +316,8 @@ jobs:
 
   doc:
     name: doc
+    needs: changes
+    if: needs.changes.outputs.release != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -482,6 +560,8 @@ jobs:
 
   deny:
     name: deny
+    needs: changes
+    if: needs.changes.outputs.release != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -564,6 +644,8 @@ jobs:
   #     repository would notice that edge appearing.
   cli:
     name: cli
+    needs: changes
+    if: needs.changes.outputs.release != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -704,6 +786,8 @@ jobs:
   # other libraries implement and carries its own tag, so it is checked as they consume it: alone.
   describe:
     name: describe
+    needs: changes
+    if: needs.changes.outputs.release != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -729,8 +813,56 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+  # What a release pull request can still break, and so the only job that runs on one. The
+  # `changes` job decides which packages it bumps.
+  #
+  # - `rust`: the version is compiled into every contract the crate emits, and
+  #   `examples/service/contract.json` pins it byte for byte (an `extra-files` entry). Its test is
+  #   the check that release-please rewrote both sides.
+  # - `describe`: the package and its proc-macro half are pinned to each other by exact version.
+  # - `cli`: the only workspace with a committed lockfile, which has to agree with the new version.
+  # - `java`: only `gradle.properties` moves, and nothing reads it but the build; nothing to run.
+  #
+  # `consumer smoke test` runs on every pull request anyway, so the published install snippet is
+  # still checked against the commit being tagged.
+  release:
+    name: release
+    needs: changes
+    if: needs.changes.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      PACKAGES: ${{ needs.changes.outputs.release-packages }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        if: contains(needs.changes.outputs.release-packages, 'rust') || contains(needs.changes.outputs.release-packages, 'describe') || contains(needs.changes.outputs.release-packages, 'cli')
+      - name: rust
+        if: contains(needs.changes.outputs.release-packages, 'rust')
+        run: cargo test --all-features --test example_service
+        working-directory: rust
+      - name: describe
+        if: contains(needs.changes.outputs.release-packages, 'describe')
+        run: cargo check --workspace --all-targets
+        working-directory: describe
+      - name: cli
+        if: contains(needs.changes.outputs.release-packages, 'cli')
+        run: cargo check --locked --all-targets
+        working-directory: cli
+      - name: done
+        run: echo "release checks green for $PACKAGES"
+
   # The single required check. It fails if any job failed and passes when jobs were skipped, so
-  # branch protection needs one entry that cannot silently stop existing.
+  # branch protection needs one entry that cannot silently stop existing. That is also what keeps
+  # a release pull request mergeable with its suites skipped.
   ci:
     name: ci
     if: always()
@@ -751,6 +883,7 @@ jobs:
         terrace-contract-bin,
         java,
         producer-python,
+        release,
       ]
     runs-on: ubuntu-latest
     timeout-minutes: 5
