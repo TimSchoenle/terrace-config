@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "slots": {
+      "default": 3,
+      "description": "Concurrent sessions per user.",
+      "maximum": 16,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "ttl": {
+      "default": "900s",
+      "description": "How long a session lives.",
+      "examples": [
+        "900s",
+        "30s"
+      ],
+      "pattern": "^[0-9]+s$",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}

@@ -297,6 +297,17 @@ An element schema is **open unless the element type closed it**. A deserialiser 
 undeclared field unless told otherwise means open is the only safe default; a type that did say
 otherwise carries `additionalProperties: false` at that level and no other.
 
+A producer MAY publish a **library-supplied form**: a `type`, a `pattern` and `examples` stated by
+the code that owns a value's deserialiser, for a value whose wire form its type does not say (a
+duration read from `"15m"`, a URL read from a string). The rule is the one for refinements below:
+the form MUST NOT be stricter than the deserialiser. Its pattern lies in the
+[portable subset](#portable-patterns), every example satisfies it, and so does the observed default
+(refusal 9 already requires that of every `default_value`). It may replace what the type would have
+published, because the deserialiser, not the type, decides the wire form. `ty` MAY then carry the
+form's display name in place of the type's spelling; it is display text either way. A string form's
+`text_form` is `unknown` unless the producer measured the text its loader accepts: a parse that can
+refuse is not `text`. No keyword here is new to version 2's vocabulary.
+
 ### Refinements
 
 A producer MAY publish a `constraint` **tighter than the type states**, and MUST NOT publish one

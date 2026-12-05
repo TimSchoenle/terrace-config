@@ -33,8 +33,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 use terrace_config::Terrace;
 use terrace_config::schema::{
-    App, Column, Condition, Contract, DEFAULT_PATH, Describe, External, ExternalVar, Refine,
-    Refinement, ReloadSupport, Unknown,
+    App, Column, Condition, Contract, DEFAULT_PATH, Describe, External, ExternalVar, Form, Refine,
+    Refinement, ReloadSupport, Scalar, Unknown,
 };
 
 /// The version string every corpus document carries in place of the real one.
@@ -579,6 +579,81 @@ fn default_dist() -> String {
     "public".to_owned()
 }
 
+/// `scalar-forms`.
+///
+/// Keys whose wire form a library publishes because the type token cannot say it: a duration read
+/// from text, and a count read as an integer whatever type holds it.
+#[derive(Deserialize, Serialize, Describe)]
+struct Session {
+    /// How long a session lives.
+    #[serde(with = "seconds", default = "Session::quarter_hour")]
+    #[config(scalar_from = "seconds::Text")]
+    ttl: std::time::Duration,
+    /// Concurrent sessions per user.
+    #[serde(default = "Session::three")]
+    #[config(scalar_from = "Slots", range(min = 1, max = 16))]
+    slots: u8,
+}
+
+impl Session {
+    fn quarter_hour() -> std::time::Duration {
+        std::time::Duration::from_mins(15)
+    }
+
+    fn three() -> u8 {
+        3
+    }
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self {
+            ttl: Self::quarter_hour(),
+            slots: Self::three(),
+        }
+    }
+}
+
+/// Whole seconds, written `900s`, the way a library ships a `with` module and its form together.
+mod seconds {
+    use std::time::Duration;
+
+    use serde::{Deserialize, Deserializer, Serializer};
+    use terrace_config::schema::{Form, Scalar};
+
+    pub(crate) struct Text;
+
+    impl Scalar for Text {
+        const FORM: Form = Form::string("duration")
+            .pattern("^[0-9]+s$")
+            .examples(&["900s", "30s"]);
+    }
+
+    pub(crate) fn serialize<S: Serializer>(
+        value: &Duration,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&format!("{}s", value.as_secs()))
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Duration, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        text.strip_suffix('s')
+            .and_then(|digits| digits.parse().ok())
+            .map(Duration::from_secs)
+            .ok_or_else(|| serde::de::Error::custom("expected whole seconds, as in `900s`"))
+    }
+}
+
+/// A slot count, an integer on the wire.
+struct Slots;
+
+impl Scalar for Slots {
+    const FORM: Form = Form::integer("slots");
+}
+
 // ---------------------------------------------------------------------------------------------
 // The cases
 // ---------------------------------------------------------------------------------------------
@@ -598,6 +673,7 @@ fn cases() -> Vec<(&'static str, Contract)> {
         ("conditions", conditions()),
         ("reload", reload()),
         ("optional-sections", optional_sections()),
+        ("scalar-forms", scalar_forms()),
     ]
 }
 
@@ -704,6 +780,16 @@ fn reload() -> Contract {
         .into_contract(App::new("relay").version("1.0.0"))
         .build()
         .expect("the contract has nothing to refuse")
+}
+
+fn scalar_forms() -> Contract {
+    Terrace::new("SESSION_")
+        .schema::<Session>()
+        .with_defaults_from(&Session::default())
+        .expect("the default config serialises")
+        .into_contract(App::new("session").version("1.0.0"))
+        .build()
+        .expect("both defaults satisfy their forms")
 }
 
 fn optional_sections() -> Contract {

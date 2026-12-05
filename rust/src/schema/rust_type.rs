@@ -64,13 +64,29 @@ pub(super) fn interpret(ty: &str, bounds: Option<Bounds>) -> Option<Map<String, 
 /// field.
 pub(super) fn interpret_with(
     ty: &str,
-    element: &Map<String, Json>,
+    element: Graft<'_>,
     bounds: Option<Bounds>,
 ) -> Option<Map<String, Json>> {
     if !is_container(ty) {
         return None;
     }
     walk(ty, Some(element), bounds)
+}
+
+/// A schema reported for the position a type spelling bottoms out in.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Graft<'a> {
+    /// The schema itself.
+    pub(super) schema: &'a Map<String, Json>,
+    /// Whether it replaces what a recognised spelling would say there.
+    ///
+    /// An element's *shape* (its fields, its variants) only fills a position the spelling leaves
+    /// blank: a `Vec<String>` is an array of strings whatever a hand-written `Describe` claims. An
+    /// element's *wire form* is different. It comes from the deserialiser, and a `with` module
+    /// changes the wire form of a type the spelling does name, so a `Vec<u64>` read through a
+    /// duration parser holds strings, and the form has to win. A winning schema carries its own
+    /// bounds, because only the code that built it can tell whether they apply.
+    pub(super) wins: bool,
 }
 
 /// Whether `ty` names something with an element position: a sequence, a set or a map.
@@ -107,11 +123,7 @@ fn is_container(ty: &str) -> bool {
 /// bottom must fall in, when the key was annotated with one. Both are carried down through every
 /// container and every transparent wrapper, so both land wherever the recursion stops: a bound
 /// written on a `Vec<f32>` bounds the numbers in the vector, which is the only thing it could mean.
-fn walk(
-    ty: &str,
-    element: Option<&Map<String, Json>>,
-    bounds: Option<Bounds>,
-) -> Option<Map<String, Json>> {
+fn walk(ty: &str, element: Option<Graft<'_>>, bounds: Option<Bounds>) -> Option<Map<String, Json>> {
     let ty = strip_reference(ty.trim());
 
     // `[T; N]` and `[T]`, which have no head to look up.
@@ -160,6 +172,12 @@ fn walk(
         _ => {}
     }
 
+    // A wire form says what the value is whatever the spelling is, so nothing below is consulted.
+    if let Some(graft) = element.filter(|graft| graft.wins) {
+        return Some(graft.schema.clone());
+    }
+    let element = element.map(|graft| graft.schema);
+
     // The bottom of the walk, which is where both of the things a spelling cannot say arrive.
     let stopped = match (name, args.as_slice()) {
         ("bool", []) => Some(json_map(&json!({ "type": "boolean" }))),
@@ -201,7 +219,10 @@ fn walk(
 ///   the bound and carries it alone: a newtype over an `f32` is the case the annotation exists for,
 ///   and `minimum` with no `type` beside it constrains numbers and lets everything else past, which
 ///   is exactly what is known.
-fn bounded(schema: Option<Map<String, Json>>, bounds: Option<Bounds>) -> Option<Map<String, Json>> {
+pub(super) fn bounded(
+    schema: Option<Map<String, Json>>,
+    bounds: Option<Bounds>,
+) -> Option<Map<String, Json>> {
     let Some(bounds) = bounds else {
         return schema;
     };
@@ -497,7 +518,7 @@ fn bracketed() -> Map<String, Json> {
 /// capped at five characters for a `u16`, would reject `00080`, which the loader takes. The range
 /// lives in [`interpret`]'s output and applies to the parsed value. This applies to the text, and
 /// the two are complementary.
-fn integer_text(name: &str) -> Option<Map<String, Json>> {
+pub(super) fn integer_text(name: &str) -> Option<Map<String, Json>> {
     // Reuses the same table, so a spelling this crate stops recognising stops being described in
     // both places at once rather than in one of them.
     integer(name)?;
@@ -520,7 +541,7 @@ fn integer_text(name: &str) -> Option<Map<String, Json>> {
 fn sequence(
     item: &str,
     unique: bool,
-    element: Option<&Map<String, Json>>,
+    element: Option<Graft<'_>>,
     bounds: Option<Bounds>,
 ) -> Map<String, Json> {
     let mut schema = json_map(&json!({ "type": "array" }));
@@ -594,7 +615,15 @@ fn json_map(value: &Json) -> Map<String, Json> {
 mod tests {
     use serde_json::{Map, Value as Json, json};
 
-    use super::{interpret, interpret_with};
+    use super::{Graft, interpret, interpret_with};
+
+    /// An element shape, which fills the blank position and nothing else.
+    fn shape(schema: &Map<String, Json>) -> Graft<'_> {
+        Graft {
+            schema,
+            wins: false,
+        }
+    }
 
     /// The kind of schema a `#[config(element)]` field reports: something this module could never
     /// have produced from the token text.
@@ -667,7 +696,8 @@ mod tests {
 
     #[test]
     fn a_reported_element_fills_the_position_a_token_cannot_name() {
-        let schema = interpret_with("Vec<RouteConfig>", &element(), None).expect("a sequence");
+        let schema =
+            interpret_with("Vec<RouteConfig>", shape(&element()), None).expect("a sequence");
         assert_eq!(schema["type"], json!("array"));
         assert_eq!(schema["items"], Json::Object(element()));
     }
@@ -676,7 +706,7 @@ mod tests {
     /// this case is special beyond how deep the recursion goes.
     #[test]
     fn a_map_of_sets_reaches_the_element_through_both() {
-        let schema = interpret_with("HashMap<String, HashSet<Method>>", &element(), None)
+        let schema = interpret_with("HashMap<String, HashSet<Method>>", shape(&element()), None)
             .expect("a map of sets");
         assert_eq!(schema["type"], json!("object"));
         let set = &schema["additionalProperties"];
@@ -689,11 +719,11 @@ mod tests {
     #[test]
     fn a_wrapped_container_is_still_a_container() {
         assert_eq!(
-            interpret_with("Option<Vec<Entry>>", &element(), None),
-            interpret_with("Vec<Entry>", &element(), None)
+            interpret_with("Option<Vec<Entry>>", shape(&element()), None),
+            interpret_with("Vec<Entry>", shape(&element()), None)
         );
         assert_eq!(
-            interpret_with("[Entry; 2]", &element(), None).expect("a fixed array")["items"],
+            interpret_with("[Entry; 2]", shape(&element()), None).expect("a fixed array")["items"],
             Json::Object(element())
         );
     }
@@ -702,8 +732,8 @@ mod tests {
     /// itself would claim the key *is* one element.
     #[test]
     fn a_type_that_is_not_a_container_refuses_an_element() {
-        assert_eq!(interpret_with("RouteConfig", &element(), None), None);
-        assert_eq!(interpret_with("String", &element(), None), None);
+        assert_eq!(interpret_with("RouteConfig", shape(&element()), None), None);
+        assert_eq!(interpret_with("String", shape(&element()), None), None);
     }
 
     /// A container whose element the spelling already names keeps that reading. Nothing in the
@@ -712,7 +742,7 @@ mod tests {
     #[test]
     fn a_named_element_is_not_replaced_by_a_reported_one() {
         assert_eq!(
-            interpret_with("Vec<String>", &element(), None),
+            interpret_with("Vec<String>", shape(&element()), None),
             interpret("Vec<String>", None)
         );
     }
