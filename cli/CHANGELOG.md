@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.15.0](https://github.com/TimSchoenle/terrace-config/compare/terrace-contract-v0.14.3...terrace-contract-v0.15.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **schema:** the pinned terrace-describe tag moves to terrace-describe-v1.1.0, so every crate in a build implementing `Describe` has to name that tag.
+
+### Features
+
+* prune unnecessary cargo-deny skip entries automatically ([#451](https://github.com/TimSchoenle/terrace-config/issues/451)) ([4b1a61f](https://github.com/TimSchoenle/terrace-config/commit/4b1a61fee8c294f24d21305bfa43beb7a8077894))
+* **schema:** render a library-supplied wire form ([#456](https://github.com/TimSchoenle/terrace-config/issues/456)) ([38726ce](https://github.com/TimSchoenle/terrace-config/commit/38726ce3c0a85733c8485d95c1075d5f5acd156c))
+
+
+### Dependencies
+
+* **deps:** lock file maintenance ([#440](https://github.com/TimSchoenle/terrace-config/issues/440)) ([4d40d84](https://github.com/TimSchoenle/terrace-config/commit/4d40d84d201febaf6ef6e0beb0fc2e02d21a0b87))
+* **deps:** update rust crate jsonschema to v0.63.2 ([#439](https://github.com/TimSchoenle/terrace-config/issues/439)) ([e29c9b6](https://github.com/TimSchoenle/terrace-config/commit/e29c9b674b83cada6361c245590f7092863dc43b))
+* **deps:** update rust crate jsonschema to v0.64.0 ([#454](https://github.com/TimSchoenle/terrace-config/issues/454)) ([1a48333](https://github.com/TimSchoenle/terrace-config/commit/1a48333f938dbaa3ea70c587f2086efc40de6e24))
+* **deps:** update rust crate sha2 to v0.11.2 ([#430](https://github.com/TimSchoenle/terrace-config/issues/430)) ([f7075da](https://github.com/TimSchoenle/terrace-config/commit/f7075da6e0bd98293b6eec837120b4dc816433ea))
+* **deps:** update rust crate sha2 to v0.11.3 ([#450](https://github.com/TimSchoenle/terrace-config/issues/450)) ([f97d5bd](https://github.com/TimSchoenle/terrace-config/commit/f97d5bd41c6510b7d5a02900ac7eea05b100f039))
+
 ## [0.14.3](https://github.com/TimSchoenle/terrace-config/compare/terrace-contract-v0.14.2...terrace-contract-v0.14.3) (2026-11-28)
 
 
