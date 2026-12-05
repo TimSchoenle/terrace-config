@@ -51,10 +51,14 @@ pub(crate) fn describes_something(field: &Field, ty: &Type) -> syn::Result<()> {
              of a foreign enum being the case that turns up; `#[config(values(\"…\", \"…\"))]` \
              if none can, which asserts the accepted spellings the way \
              `#[config(note = \"…\")]` asserts prose; `#[config(nested)]` if it implements \
-             `Describe` and its keys belong under this one; `#[config(element)]` or \
-             `#[config(element_values)]` if the field is a container and it is the *element* \
-             that is one of those; `#[config(range(…))]` if it is a number in an interval; and \
-             `#[config(skip)]` if the field genuinely has nothing to publish."
+             `Describe` and its keys belong under this one; `#[config(scalar_from = \"…\")]` \
+             if its `Deserialize` reads a string, number or boolean in a form some type's \
+             `Scalar` implementation publishes, a `#[serde(with = \"…\")]` module being the case \
+             that turns up, or `#[config(scalar)]` if the field's own type implements `Scalar`; \
+             `#[config(element)]`, `#[config(element_values)]` or `#[config(element_scalar)]` \
+             if the field is a container and it is the *element* that is one of those; \
+             `#[config(range(…))]` if it is a number in an interval; and `#[config(skip)]` if \
+             the field genuinely has nothing to publish."
         ),
     ))
 }

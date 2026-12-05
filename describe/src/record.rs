@@ -1,6 +1,6 @@
 //! What a [`Sink`] recorded: plain data, for `terrace-config` to interpret.
 
-use crate::{Bounds, Describe, Reload, Sink};
+use crate::{Bounds, Describe, Form, Reload, Sink};
 
 /// Everything a type reported, in the order it reported it.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -65,6 +65,8 @@ pub struct Field {
     pub values: Vec<String>,
     /// [`Leaf::bounds`](field@crate::Leaf::bounds).
     pub bounds: Option<Bounds>,
+    /// [`Leaf::form`](field@crate::Leaf::form).
+    pub form: Option<Form>,
     /// [`Leaf::aliases`](field@crate::Leaf::aliases).
     pub aliases: Vec<String>,
     /// [`Leaf::note`](field@crate::Leaf::note).
@@ -86,4 +88,6 @@ pub enum Shape {
     Fields(Description),
     /// The element is one of a fixed set of values.
     Choice(Vec<String>),
+    /// The element has this wire form.
+    Form(Form),
 }

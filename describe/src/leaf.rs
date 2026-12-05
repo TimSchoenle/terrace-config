@@ -1,5 +1,7 @@
 //! One key, as a [`Describe`](trait@crate::Describe) implementation reports it.
 
+use crate::Form;
+
 /// One end of the range a numeric key accepts, in the form it was written.
 ///
 /// Two variants rather than one `f64`, because an `f64` holds only the integers below 2^53
@@ -114,6 +116,12 @@ pub struct Leaf<'a> {
     /// The interval the key's number must fall in, from `#[config(range(...))]`. See [`Bounds`]
     /// for where it lands and what is dropped rather than published.
     pub bounds: Option<Bounds>,
+    /// The value's wire form, from `#[config(scalar)]` or `#[config(scalar_from = "…")]`.
+    ///
+    /// It describes the whole value and wins over what [`Self::ty`](field@Self::ty) would say,
+    /// because a `#[serde(with = "…")]` changes the wire form even of a type whose spelling is
+    /// recognised: a `u64` read through a duration parser is a string.
+    pub form: Option<Form>,
     /// Extra key names `serde` also accepts, from `#[serde(alias = "…")]`.
     pub aliases: &'a [&'a str],
     /// A `#[config(note = "…")]` annotation, reported *alongside* the observed default rather
@@ -135,6 +143,7 @@ impl<'a> Leaf<'a> {
             ty: None,
             values: None,
             bounds: None,
+            form: None,
             aliases: &[],
             note: None,
             required: false,
@@ -167,6 +176,13 @@ impl<'a> Leaf<'a> {
     #[must_use]
     pub const fn bounds(mut self, bounds: Bounds) -> Self {
         self.bounds = Some(bounds);
+        self
+    }
+
+    /// Sets [`Self::form`](field@Self::form).
+    #[must_use]
+    pub const fn form(mut self, form: Form) -> Self {
+        self.form = Some(form);
         self
     }
 

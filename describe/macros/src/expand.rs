@@ -297,7 +297,11 @@ pub(crate) fn field_body(
     // by any of those never reaches this, and the three attributes left are checked here. `range`
     // is one of them: a bound on a spelling this crate cannot read is carried alone, so an
     // annotated domain newtype publishes an interval rather than nothing.
-    if opts.values.is_none() && opts.element.is_none() && opts.range.is_none() {
+    if opts.values.is_none()
+        && opts.element.is_none()
+        && opts.range.is_none()
+        && opts.scalar.is_none()
+    {
         describes_something(field, ty)?;
     }
 
@@ -321,6 +325,10 @@ pub(crate) fn field_body(
         let bounds = range.tokens(krate);
         quote! { .bounds(#bounds) }
     });
+    let form = opts.scalar.as_ref().map(|source| {
+        let form = source.tokens(bare, krate);
+        quote! { .form(#form) }
+    });
 
     let leaf = quote! {
         #krate::Leaf::new(#name)
@@ -328,6 +336,7 @@ pub(crate) fn field_body(
             .ty(#ty_text)
             #values
             #bounds
+            #form
             .aliases(&[#(#aliases),*])
             #note
             .required(#required)
@@ -350,6 +359,10 @@ pub(crate) fn field_body(
         ElementKind::Choice(source) => {
             let variants = source.tokens(item, krate);
             quote! { #krate::Element::Choice(#variants) }
+        }
+        ElementKind::Form(source) => {
+            let form = source.tokens(item, krate);
+            quote! { #krate::Element::Form(#form) }
         }
     };
     Ok(quote! { sink.repeated(#leaf, #reported); })

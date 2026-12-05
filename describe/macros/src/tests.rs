@@ -691,6 +691,9 @@ fn an_undescribed_named_type_is_rejected_naming_the_field_and_every_fix() {
         "`#[config(element)]`",
         "`#[config(element_values)]`",
         "`#[config(range(…))]`",
+        r#"`#[config(scalar_from = "…")]`"#,
+        "`#[config(scalar)]`",
+        "`#[config(element_scalar)]`",
         "`#[config(skip)]`",
     ] {
         assert!(error.contains(attribute), "{attribute}: {error}");
@@ -1253,4 +1256,190 @@ fn skip_is_a_fix_for_contradicting_attributes_wherever_it_is_written() {
     // What cannot be read is still an error.
     rejected("struct S { #[config(skip, range(min = \"x\"))] v: u8 }");
     rejected("struct S { #[config(skip, unknown)] v: u8 }");
+}
+
+// ---- wire forms ----
+
+/// The motivating case: a foreign type read through a `with` module, described by a marker beside
+/// that module. The path goes through the trait, so a wrong one is a compile error in the user's
+/// crate rather than a silently shapeless key.
+#[test]
+fn scalar_from_reports_another_types_form() {
+    let body = generated(
+        r#"struct S {
+            #[serde(with = "crate::duration")]
+            #[config(scalar_from = "crate::duration::DurationText")]
+            ttl: Duration,
+        }"#,
+    );
+    assert!(
+        body.contains(
+            ". form (< crate :: duration :: DurationText as :: terrace_config :: schema :: Scalar > :: FORM)"
+        ),
+        "{body}"
+    );
+    assert!(body.contains("sink . leaf"), "{body}");
+}
+
+#[test]
+fn bare_scalar_reports_the_field_types_own_form() {
+    let body = generated("struct S { #[config(scalar)] ttl: Option<Seconds> }");
+    assert!(
+        body.contains(". form (< Seconds as :: terrace_config :: schema :: Scalar > :: FORM)"),
+        "{body}"
+    );
+    assert!(body.contains(". required (false)"), "{body}");
+}
+
+/// A form is the whole of what a key needs to publish a shape, so it satisfies the diagnostic for a
+/// bare name the way `values` does.
+#[test]
+fn a_form_resolves_an_undescribed_named_type() {
+    let body = generated(r#"struct S { #[config(scalar_from = "Text")] ttl: Duration }"#);
+    assert!(body.contains("sink . leaf"), "{body}");
+}
+
+/// A form on a recognised spelling is legal: `with` changes the wire form even of a `u64`.
+#[test]
+fn a_form_on_a_recognised_spelling_is_kept() {
+    let body = generated(r#"struct S { #[config(scalar_from = "Text")] ttl_secs: u64 }"#);
+    assert!(body.contains(". form (< Text as"), "{body}");
+}
+
+#[test]
+fn element_scalar_reports_the_element_types_form() {
+    let body = generated("struct S { #[config(element_scalar)] windows: Vec<Option<Seconds>> }");
+    assert!(
+        body.contains(
+            "Element :: Form (< Seconds as :: terrace_config :: schema :: Scalar > :: FORM)"
+        ),
+        "{body}"
+    );
+    assert!(body.contains("sink . repeated"), "{body}");
+}
+
+#[test]
+fn element_scalar_from_does_the_same_one_level_down() {
+    let body = generated(
+        r#"struct S { #[config(element_scalar_from = "DurationText")] backoff: Vec<Duration> }"#,
+    );
+    assert!(
+        body.contains("Element :: Form (< DurationText as"),
+        "{body}"
+    );
+}
+
+#[test]
+fn element_scalar_on_a_non_container_names_the_attribute() {
+    let error = rejected("struct S { #[config(element_scalar)] ttl: Seconds }");
+    assert!(error.contains("`#[config(element_scalar)]`"), "{error}");
+    assert!(error.contains("is not a container"), "{error}");
+}
+
+/// A range bounds an integer or number form; whether the form *is* one is only known once the
+/// constant is read, so the derive lets the pair through and `terrace-config` decides.
+#[test]
+fn a_form_combines_with_a_range_on_the_key_and_on_the_element() {
+    let body =
+        generated(r#"struct S { #[config(scalar_from = "Secs", range(min = 1))] ttl: Duration }"#);
+    assert!(body.contains(". bounds ("), "{body}");
+    assert!(body.contains(". form ("), "{body}");
+
+    let body = generated(
+        r#"struct S { #[config(element_scalar_from = "Secs", range(min = 1))] ttl: Vec<Duration> }"#,
+    );
+    assert!(body.contains(". bounds ("), "{body}");
+    assert!(body.contains("Element :: Form ("), "{body}");
+}
+
+#[test]
+fn scalar_from_takes_a_type_path_and_says_so_when_it_is_not_one() {
+    let error = rejected(r#"struct S { #[config(scalar_from = "not a type")] x: D }"#);
+    assert!(error.contains("`Scalar` implementation"), "{error}");
+    assert!(
+        error.contains(r#"`scalar_from = "DurationText"`"#),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_form_and_a_fixed_set_are_rejected_together() {
+    for attributes in [
+        "scalar, values",
+        r#"scalar_from = "T", values("a", "b")"#,
+        r#"scalar_from = "T", values_from = "L""#,
+    ] {
+        let error = rejected(&format!("struct S {{ #[config({attributes})] x: D }}"));
+        assert!(
+            error.contains("A key is one or the other"),
+            "{attributes}: {error}"
+        );
+    }
+}
+
+#[test]
+fn a_form_on_a_subtree_is_rejected() {
+    let error = rejected(r#"struct S { #[config(nested, scalar_from = "T")] x: D }"#);
+    assert!(error.contains("describes a subtree"), "{error}");
+    assert!(error.contains("`scalar`"), "{error}");
+}
+
+#[test]
+fn a_form_for_the_whole_value_and_a_shape_for_its_elements_are_rejected() {
+    for element in ["element", "element_values", r#"element_scalar_from = "U""#] {
+        let error = rejected(&format!(
+            r#"struct S {{ #[config(scalar_from = "T", {element})] x: Vec<D> }}"#
+        ));
+        assert!(
+            error.contains("gives the whole value one wire form"),
+            "{element}: {error}"
+        );
+    }
+}
+
+#[test]
+fn two_sources_for_one_form_are_rejected_and_a_repeat_is_not() {
+    let error = rejected(r#"struct S { #[config(scalar, scalar_from = "T")] x: D }"#);
+    assert!(error.contains("`scalar` and `scalar_from`"), "{error}");
+    let error = rejected(r#"struct S { #[config(scalar_from = "T", scalar_from = "U")] x: D }"#);
+    assert!(error.contains("two different ways"), "{error}");
+
+    let body = generated(r#"struct S { #[config(scalar_from = "T", scalar_from = "T")] x: D }"#);
+    assert!(body.contains(". form ("), "{body}");
+}
+
+#[test]
+fn two_element_attributes_naming_different_shapes_are_rejected() {
+    let error =
+        rejected(r#"struct S { #[config(element_scalar, element_scalar_from = "T")] x: Vec<D> }"#);
+    assert!(
+        error.contains("`element_scalar` and `element_scalar_from`"),
+        "{error}"
+    );
+
+    let error = rejected("struct S { #[config(element, element_scalar)] x: Vec<D> }");
+    assert!(
+        error.contains("`#[config(element)]` and `#[config(element_scalar)]`"),
+        "{error}"
+    );
+}
+
+/// A skipped field emits nothing, so what it claims does not matter.
+#[test]
+fn a_skipped_field_may_carry_contradicting_form_attributes() {
+    let body = generated(r#"struct S { #[config(skip, scalar, values, scalar_from = "T")] x: D }"#);
+    assert!(!body.contains("sink . leaf"), "{body}");
+}
+
+#[test]
+fn the_unknown_option_error_lists_the_form_attributes() {
+    let error = rejected("struct S { #[config(scaler)] a: u8 }");
+    for attribute in [
+        "`scalar`",
+        r#"`scalar_from = "…"`"#,
+        "`element_scalar`",
+        r#"`element_scalar_from = "…"`"#,
+    ] {
+        assert!(error.contains(attribute), "{attribute}: {error}");
+    }
 }

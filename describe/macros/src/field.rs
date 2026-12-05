@@ -96,6 +96,9 @@ pub(crate) struct FieldOpts {
     pub(crate) values: Option<ValueList>,
     /// `#[config(range(...))]`: the interval the field's number has to fall in.
     pub(crate) range: Option<RangeOpts>,
+    /// `#[config(scalar)]` or `#[config(scalar_from = "…")]`: the value's wire form, and where it
+    /// came from.
+    pub(crate) scalar: Option<ScalarSource>,
     /// `#[config(element)]` or `#[config(element_values)]`: the field is a container, and this is
     /// what one element of it holds.
     pub(crate) element: Option<ElementKind>,
@@ -126,6 +129,8 @@ pub(crate) enum ElementKind {
     Fields,
     /// The element is a fixed set of spellings.
     Choice(ValueList),
+    /// The element has a wire form a `Scalar` publishes.
+    Form(ScalarSource),
 }
 
 impl ElementKind {
@@ -134,20 +139,72 @@ impl ElementKind {
         match self {
             Self::Fields => "element",
             Self::Choice(_) => "element_values",
+            Self::Form(_) => "element_scalar",
         }
     }
 
     /// Where a choice's spellings come from, for an error that can name both of two answers.
     ///
-    /// [`ValueList::Trait`] for [`Self::Fields`], which has no spellings of its own. The two are
-    /// only ever compared after [`Self::attribute`] has already told them apart.
+    /// [`ValueList::Trait`] for [`Self::Fields`] and [`Self::Form`], which have no spellings of
+    /// their own. The two are only ever compared after [`Self::attribute`] has already told them
+    /// apart.
     pub(crate) fn value_list(&self) -> &ValueList {
         match self {
-            Self::Fields => &ValueList::Trait,
+            Self::Fields | Self::Form(_) => &ValueList::Trait,
             Self::Choice(source) => source,
         }
     }
 }
+
+/// Where a value's wire form comes from.
+///
+/// Two routes, mirroring the first two of [`ValueList`]: the field type's own `Scalar`
+/// implementation, or another type's. There is no literal form: a form is a kind, a pattern and
+/// examples, and a pattern written into an attribute on every field that uses it is a pattern
+/// edited in many places, which is what the trait exists to prevent.
+#[derive(Clone)]
+pub(crate) enum ScalarSource {
+    /// The type's own `Scalar` implementation.
+    Trait,
+    /// Another type's, usually a marker beside the `with` module that does the parsing.
+    ///
+    /// Boxed for the reason [`ValueList::From`] is.
+    From(Box<Type>),
+}
+
+impl ScalarSource {
+    /// The `Form` expression this reports, for a key or element whose type is `target`.
+    ///
+    /// A path to an associated constant, so a wrong path or a type without the implementation is a
+    /// compile error at the attribute, never a key published as "any value".
+    pub(crate) fn tokens(&self, target: &Type, krate: &Path) -> TokenStream2 {
+        match self {
+            Self::Trait => quote! { <#target as #krate::Scalar>::FORM },
+            Self::From(named) => quote! { <#named as #krate::Scalar>::FORM },
+        }
+    }
+
+    /// The attribute suffix that asks for this.
+    pub(crate) fn spelling(&self) -> &'static str {
+        match self {
+            Self::Trait => "",
+            Self::From(_) => "_from",
+        }
+    }
+}
+
+/// Compared by the text of the named type, for [`ValueList`]'s reason.
+impl PartialEq for ScalarSource {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Trait, Self::Trait) => true,
+            (Self::From(ours), Self::From(theirs)) => type_text(ours) == type_text(theirs),
+            _ => false,
+        }
+    }
+}
+
+impl Eq for ScalarSource {}
 
 /// Where the fixed set of spellings a key accepts comes from.
 ///
@@ -470,6 +527,9 @@ impl FieldOpts {
         opts.skip |=
             (config.iter()).any(|meta| matches!(meta, Meta::Path(path) if path.is_ident("skip")));
         for meta in config {
+            if opts.read_scalar(&meta, field)? {
+                continue;
+            }
             match &meta {
                 Meta::Path(path) if path.is_ident("nested") => opts.nested = true,
                 Meta::Path(path) if path.is_ident("secret") => opts.secret = true,
@@ -527,9 +587,10 @@ impl FieldOpts {
                         other,
                         "unknown `#[config(...)]` option. The field options are `nested`, \
                          `secret`, `skip`, `values`, `values(…)`, `values_from = \"…\"`, \
-                         `element`, `element_values`, `element_values(…)`, \
-                         `element_values_from = \"…\"`, `note = \"…\"`, `reload = \"…\"`, \
-                         and `range(…)`.",
+                         `scalar`, `scalar_from = \"…\"`, `element`, `element_values`, \
+                         `element_values(…)`, `element_values_from = \"…\"`, \
+                         `element_scalar`, `element_scalar_from = \"…\"`, `note = \"…\"`, \
+                         `reload = \"…\"`, and `range(…)`.",
                     ));
                 }
             }
@@ -551,26 +612,26 @@ impl FieldOpts {
     /// once.
     pub(crate) fn check(&self, field: &Field) -> syn::Result<()> {
         if self.nested
-            && (self.secret || self.note.is_some() || self.values.is_some() || self.range.is_some())
+            && (self.secret
+                || self.note.is_some()
+                || self.values.is_some()
+                || self.range.is_some()
+                || self.scalar.is_some())
         {
             return Err(syn::Error::new_spanned(
                 field,
                 "`#[config(nested)]` describes a subtree, which has no single value to mark \
-                 secret, to annotate, to enumerate, or to bound. Put `secret`, `note`, `values` \
-                 or `range` on the leaf fields inside it.",
+                 secret, to annotate, to enumerate, to bound, or to give a wire form. Put \
+                 `secret`, `note`, `values`, `range` or `scalar` on the leaf fields inside it.",
             ));
         }
 
-        if self.range.is_some() && self.values.is_some() {
-            return Err(syn::Error::new_spanned(
-                field,
-                "`#[config(values)]` says the key holds one of a fixed set of spellings, and \
-                 `#[config(range(...))]` says it holds a number in an interval. A key is one or \
-                 the other, and a field claiming both leaves the derive to pick.",
-            ));
-        }
+        self.check_scalar(field)?;
 
+        // A bound on an element with a wire form is a bound on that form, which is what `range`
+        // means for a number, so `element_scalar` is the one element attribute it combines with.
         if let Some(element) = &self.element
+            && !matches!(element, ElementKind::Form(_))
             && self.range.is_some()
         {
             let attribute = element.attribute();
@@ -640,6 +701,76 @@ impl FieldOpts {
         Ok(())
     }
 
+    /// The combinations with a wire form that cannot mean anything. Part of [`Self::check`].
+    fn check_scalar(&self, field: &Field) -> syn::Result<()> {
+        if let Some(scalar) = &self.scalar
+            && self.values.is_some()
+        {
+            return Err(syn::Error::new_spanned(
+                field,
+                format!(
+                    "`#[config(scalar{})]` says what the key's value looks like on the wire, and \
+                     `#[config(values)]` says it is one of a fixed set of spellings. A key is one \
+                     or the other: drop `scalar` if the set is the whole answer, or `values` if \
+                     the form is.",
+                    scalar.spelling()
+                ),
+            ));
+        }
+
+        if let Some(scalar) = &self.scalar
+            && let Some(element) = &self.element
+        {
+            let attribute = element.attribute();
+            return Err(syn::Error::new_spanned(
+                field,
+                format!(
+                    "`#[config(scalar{})]` gives the whole value one wire form, and \
+                     `#[config({attribute})]` says it is a container whose elements have a shape \
+                     of their own. A value is one or the other: use `element_scalar` if it is \
+                     the elements that have the form.",
+                    scalar.spelling()
+                ),
+            ));
+        }
+
+        if self.range.is_some() && self.values.is_some() {
+            return Err(syn::Error::new_spanned(
+                field,
+                "`#[config(values)]` says the key holds one of a fixed set of spellings, and \
+                 `#[config(range(...))]` says it holds a number in an interval. A key is one or \
+                 the other, and a field claiming both leaves the derive to pick.",
+            ));
+        }
+
+        Ok(())
+    }
+
+    /// Reads one of the four wire-form attributes, and says whether `meta` was one.
+    fn read_scalar(&mut self, meta: &Meta, field: &Field) -> syn::Result<bool> {
+        match meta {
+            Meta::Path(path) if path.is_ident("scalar") => {
+                self.set_scalar(ScalarSource::Trait, field)?;
+            }
+            Meta::Path(path) if path.is_ident("element_scalar") => {
+                self.set_element(ElementKind::Form(ScalarSource::Trait), field)?;
+            }
+            Meta::NameValue(nv) if nv.path.is_ident("scalar_from") => {
+                let named = named_type(&nv.value, "scalar_from")?;
+                self.set_scalar(ScalarSource::From(Box::new(named)), field)?;
+            }
+            Meta::NameValue(nv) if nv.path.is_ident("element_scalar_from") => {
+                let named = named_type(&nv.value, "element_scalar_from")?;
+                self.set_element(
+                    ElementKind::Form(ScalarSource::From(Box::new(named))),
+                    field,
+                )?;
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
     /// Records what shape one element of this field's container has.
     ///
     /// Repeating the same attribute is harmless. Asking for both is not. An element is a type with
@@ -650,26 +781,64 @@ impl FieldOpts {
             _ if self.skip => Ok(()),
             Some(held) if held.attribute() != kind.attribute() => Err(syn::Error::new_spanned(
                 field,
-                "`#[config(element)]` and `#[config(element_values)]` describe the same element \
-                 two ways. It is either a type with keys of its own, which `element` reports, or \
-                 an enum of unit variants, which `element_values` reports.",
-            )),
-            Some(held) if *held != kind => Err(syn::Error::new_spanned(
-                field,
                 format!(
-                    "`element_values{}` and `element_values{}` name the spellings one element \
-                     accepts two different ways, and an element accepts one set. Bare, it is the \
-                     element type's own `Values` implementation; `_from` is another type's; a \
-                     list is the list.",
-                    held.value_list().spelling(),
-                    kind.value_list().spelling()
+                    "`#[config({})]` and `#[config({})]` describe the same element two ways. It \
+                     is a type with keys of its own, which `element` reports, an enum of unit \
+                     variants, which `element_values` reports, or a value with a wire form, \
+                     which `element_scalar` reports — one of them.",
+                    held.attribute(),
+                    kind.attribute()
                 ),
             )),
+            Some(held) if *held != kind => {
+                let message = match (held, &kind) {
+                    (ElementKind::Form(ours), ElementKind::Form(theirs)) => format!(
+                        "`element_scalar{}` and `element_scalar{}` name one element's wire form \
+                         two different ways, and an element has one. Bare, it is the element \
+                         type's own `Scalar` implementation; `_from` is another type's.",
+                        ours.spelling(),
+                        theirs.spelling()
+                    ),
+                    _ => format!(
+                        "`element_values{}` and `element_values{}` name the spellings one element \
+                         accepts two different ways, and an element accepts one set. Bare, it is \
+                         the element type's own `Values` implementation; `_from` is another \
+                         type's; a list is the list.",
+                        held.value_list().spelling(),
+                        kind.value_list().spelling()
+                    ),
+                };
+                Err(syn::Error::new_spanned(field, message))
+            }
             _ => {
                 self.element = Some(kind);
                 Ok(())
             }
         }
+    }
+
+    /// Records where this key's wire form comes from.
+    ///
+    /// Repeating the attribute is harmless; naming two sources is not, for the reason
+    /// [`Self::set_values`] gives.
+    pub(crate) fn set_scalar(&mut self, source: ScalarSource, field: &Field) -> syn::Result<()> {
+        if !self.skip
+            && let Some(held) = &self.scalar
+            && *held != source
+        {
+            return Err(syn::Error::new_spanned(
+                field,
+                format!(
+                    "`scalar{}` and `scalar{}` name this key's wire form two different ways, and \
+                     a key has one. Bare, it is the field type's own `Scalar` implementation; \
+                     `_from` is another type's.",
+                    held.spelling(),
+                    source.spelling()
+                ),
+            ));
+        }
+        self.scalar = Some(source);
+        Ok(())
     }
 
     /// Records where the values this key accepts come from.

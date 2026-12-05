@@ -52,7 +52,7 @@ pub(crate) fn read_renames(
     Ok(())
 }
 
-/// The type behind `values_from = "LevelDef"`.
+/// The type behind `values_from = "LevelDef"` or `scalar_from = "DurationText"`.
 ///
 /// A string rather than a bare path, for the reason `crate = "…"` is one: this attribute
 /// vocabulary spells a path as a string everywhere, and serde's own `with` and `default` do the
@@ -61,12 +61,22 @@ pub(crate) fn read_renames(
 pub(crate) fn named_type(expr: &Expr, attribute: &str) -> syn::Result<Type> {
     let path = string_value(expr)?;
     syn::parse_str(&path).map_err(|_| {
+        let (implementation, example) = if attribute.contains("scalar") {
+            (
+                "`Scalar` implementation says what this key looks like",
+                "DurationText",
+            )
+        } else {
+            (
+                "`Values` implementation says what this key accepts",
+                "LevelDef",
+            )
+        };
         syn::Error::new_spanned(
             expr,
             format!(
-                "`#[config({attribute} = \"…\")]` names the type whose `Values` implementation \
-                 says what this key accepts, as in `{attribute} = \"LevelDef\"`. \
-                 `{path}` is not a type."
+                "`#[config({attribute} = \"…\")]` names the type whose {implementation}, as in \
+                 `{attribute} = \"{example}\"`. `{path}` is not a type."
             ),
         )
     })

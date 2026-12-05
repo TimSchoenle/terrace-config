@@ -329,3 +329,86 @@ fn the_limit_names_the_whole_path_through_every_scope_and_after_a_caught_panic()
     let path = format!("`root.sub{}`", ".level".repeat(15));
     assert!(message.starts_with(&path), "{message}");
 }
+
+/// A marker standing in for a `with` module's wire form, as a library would write it.
+struct DurationText;
+
+impl terrace_describe::Scalar for DurationText {
+    const FORM: terrace_describe::Form = terrace_describe::Form::string("duration")
+        .pattern("^[0-9]+(s|m|h)$")
+        .examples(&["15m", "1h"]);
+}
+
+/// A type that implements `Scalar` for itself, named with a bare `scalar`.
+struct Port;
+
+impl terrace_describe::Scalar for Port {
+    const FORM: terrace_describe::Form = terrace_describe::Form::integer("port");
+}
+
+#[derive(Describe)]
+#[expect(dead_code, reason = "the fields exist to be described")]
+struct Timeouts {
+    /// How long a token lives.
+    #[config(scalar_from = "DurationText")]
+    ttl: std::time::Duration,
+    #[config(scalar, range(min = 1))]
+    port: Option<Port>,
+    #[config(element_scalar_from = "DurationText")]
+    backoff: Vec<std::time::Duration>,
+}
+
+#[test]
+fn the_derive_records_a_form_for_a_key_and_for_an_element() {
+    use terrace_describe::{Form, FormKind};
+
+    let nodes = Description::of::<Timeouts>().nodes;
+    assert_eq!(nodes.len(), 3);
+
+    let ttl = field(&nodes[0]);
+    assert_eq!(ttl.ty.as_deref(), Some("std::time::Duration"));
+    let form = ttl.form.expect("the key reports a form");
+    assert_eq!(form.kind, FormKind::String);
+    assert_eq!(form.name, "duration");
+    assert_eq!(form.pattern, Some("^[0-9]+(s|m|h)$"));
+    assert_eq!(form.examples, ["15m", "1h"]);
+    assert!(ttl.element.is_none());
+
+    let port = field(&nodes[1]);
+    assert_eq!(port.form, Some(Form::integer("port")));
+    assert_eq!(port.bounds, Some(Bounds::new().min(Bound::Integer(1))));
+    assert!(!port.required);
+
+    let backoff = field(&nodes[2]);
+    assert!(backoff.form.is_none());
+    assert_eq!(
+        backoff.element,
+        Some(Shape::Form(
+            <DurationText as terrace_describe::Scalar>::FORM
+        ))
+    );
+}
+
+#[test]
+fn a_hand_written_description_reports_a_form_through_the_same_calls() {
+    struct ByHand;
+    impl Describe for ByHand {
+        fn describe(sink: &mut Sink) {
+            sink.leaf(Leaf::new("ttl").form(terrace_describe::Form::string("duration")));
+            sink.repeated(
+                Leaf::new("flags").ty("Vec<Flag>"),
+                Element::Form(terrace_describe::Form::boolean("flag")),
+            );
+        }
+    }
+
+    let nodes = Description::of::<ByHand>().nodes;
+    assert_eq!(
+        field(&nodes[0]).form,
+        Some(terrace_describe::Form::string("duration"))
+    );
+    assert_eq!(
+        field(&nodes[1]).element,
+        Some(Shape::Form(terrace_describe::Form::boolean("flag")))
+    );
+}
