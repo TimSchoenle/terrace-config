@@ -13,10 +13,11 @@
 //! Cargo does not unify git dependencies on different tags, so every crate in a build has to name
 //! the **same** `terrace-describe-vX.Y.Z` tag, patch releases included. Release rarely.
 //!
-//! Every public type that can grow is `#[non_exhaustive]`, and [`Leaf`] and [`Bounds`] are built
-//! with methods, so that a new attribute is an addition and not a breaking change.
+//! Every public type that can grow is `#[non_exhaustive]`, and [`Leaf`], [`Bounds`] and [`Form`] are
+//! built with methods, so that a new attribute is an addition and not a breaking change.
 
 mod condition;
+mod form;
 mod leaf;
 mod record;
 mod refine;
@@ -25,6 +26,7 @@ mod sink;
 mod traits;
 
 pub use condition::Condition;
+pub use form::{Form, FormKind, Scalar};
 pub use leaf::{Bound, Bounds, Leaf};
 pub use record::{Description, Field, Node, Shape};
 pub use refine::{ELEMENT, Refine, Refinement};

@@ -69,10 +69,14 @@ use crate::expand::{expand_enum, expand_struct};
 /// | `#[config(values_from = "…")]` | Report another type's variants as the values the key accepts |
 /// | `#[config(values("…", "…"))]` | Report a literal list as the values the key accepts |
 /// | `#[config(range(…))]` | Bound the number the key accepts: `min`, `max`, `exclusive_min`, `exclusive_max` |
+/// | `#[config(scalar)]` | Report the field type's `Scalar` form as the key's wire form |
+/// | `#[config(scalar_from = "…")]` | Report another type's `Scalar` form as the key's wire form |
 /// | `#[config(element)]` | Report the shape of one element of a container-typed key |
 /// | `#[config(element_values)]` | Report the values one element of a container-typed key accepts |
 /// | `#[config(element_values_from = "…")]` | Another type's variants, one level down |
 /// | `#[config(element_values("…", "…"))]` | The same literal list, one level down |
+/// | `#[config(element_scalar)]` | The element type's `Scalar` form, one level down |
+/// | `#[config(element_scalar_from = "…")]` | Another type's `Scalar` form, one level down |
 /// | `#[config(skip)]` | Omit the key from the schema without affecting deserialisation |
 /// | `#[config(reload = "…")]` | On a struct or a field: whether a rebuild applies a change — `live` or `restart` |
 /// | `#[config(crate = "…")]` | Name the crate the derive was imported from, if it was renamed: `terrace_describe`, or `terrace_config` for `terrace_config::schema::Describe` |
@@ -118,10 +122,10 @@ use crate::expand::{expand_enum, expand_struct};
 /// log_level: LogLevel,   // error: publishes no shape at all
 /// ```
 ///
-/// Six attributes resolve it: `values`, `nested`, `element`, `element_values`, `range` for a
-/// numeric newtype whose interval is the whole of what a schema can say about it, and `skip` for a
-/// field that genuinely has no publishable shape. The error names the field, its type and all of
-/// them.
+/// These attributes resolve it: `values`, `nested`, `scalar`, `element`, `element_values`,
+/// `element_scalar` (and the `_from` and literal spellings of each), `range` for a numeric newtype
+/// whose interval is the whole of what a schema can say about it, and `skip` for a field that
+/// genuinely has no publishable shape. The error names the field, its type and all of them.
 ///
 /// It fires on a bare name only. A container's *element* is checked the same way one level down,
 /// so `Vec<LogLevel>` is refused and `Vec<String>` is not.
@@ -187,6 +191,41 @@ use crate::expand::{expand_enum, expand_struct};
 /// and `3`, both of which load, which is the one thing this crate will not do. Read the accepted
 /// set off the conversion rather than off the variant names. Where it is not a fixed set of
 /// spellings at all, `#[config(skip)]` the key or implement `Describe` by hand.
+///
+/// # Wire forms
+///
+/// A key's wire form is decided by its `Deserialize`, not by its Rust type. A
+/// `#[serde(with = "…")]` module that reads a `Duration` from `"15m"` makes the key a string in a
+/// particular format, and nothing in the tokens says so. The crate that owns the module says it
+/// once, with a marker type implementing `Scalar`, and every field using the module points at it:
+///
+/// ```ignore
+/// // Beside the `with` module:
+/// pub struct DurationText;
+/// impl Scalar for DurationText {
+///     const FORM: Form = Form::string("duration")
+///         .pattern("^[0-9]+(ns|us|ms|s|m|h|d)( *[0-9]+(ns|us|ms|s|m|h|d))*$")
+///         .examples(&["15m", "1h 30m"]);
+/// }
+///
+/// /// How long an access token lives.
+/// #[serde(with = "crate::duration")]
+/// #[config(scalar_from = "crate::duration::DurationText")]
+/// access_ttl: Duration,
+/// ```
+///
+/// The derive emits `<crate::duration::DurationText as Scalar>::FORM`, so a wrong path or a type
+/// without the implementation is a compile error, never a key published as "any value". A type
+/// whose own `Deserialize` has a fixed wire form can implement `Scalar` itself and be named with a
+/// bare `#[config(scalar)]`. `element_scalar` and `element_scalar_from` say the same of one element
+/// of a container, `Vec<Duration>` for instance.
+///
+/// The form describes the whole value and wins over whatever the type token would say, because
+/// `with` changes the wire form even of a type whose spelling is recognised. It does not combine
+/// with `values`, which says the key is a fixed set of spellings, nor with `nested` or the element
+/// attributes, which describe a value with an inside. It does combine with `range`, which bounds an
+/// integer or number form; `terrace-config` refuses a range on a string form when it reads the
+/// description, where it can name the key.
 ///
 /// # Container-typed keys
 ///

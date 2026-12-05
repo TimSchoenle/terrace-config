@@ -1,7 +1,7 @@
 //! The recorder a [`Describe`](trait@crate::Describe) implementation writes into.
 
 use crate::record::{Description, Field, Node, Shape};
-use crate::{Leaf, Reload};
+use crate::{Form, Leaf, Reload};
 
 /// How many levels [`Sink::nested`] and [`Sink::repeated`] open before deciding the type is cyclic.
 ///
@@ -33,8 +33,8 @@ pub struct Sink {
 /// graph to look a name up in, so the type that *does* know reports it here and [`Sink::repeated`]
 /// attaches it to the key.
 ///
-/// Two shapes, matching the two things a `#[derive(Describe)]` produces: a struct of named fields
-/// *has* keys, and an enum of unit variants *is* a set of values.
+/// Three shapes: a struct of named fields *has* keys, an enum of unit variants *is* a set of values,
+/// and a [`Scalar`](crate::Scalar) says what a value looks like on the wire.
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub enum Element<'a> {
@@ -58,12 +58,19 @@ pub enum Element<'a> {
     /// spell out what the `Deserialize` accepts with `#[config(element_values("…", "…"))]`, which
     /// asks nothing of the type at all.
     Choice(&'a [&'a str]),
+    /// The element has a wire form its type token cannot say, meaning what a [`Scalar`](crate::Scalar)
+    /// publishes.
+    ///
+    /// Pass its form: `Element::Form(<DurationText as Scalar>::FORM)`. It wins over whatever the
+    /// element's type spelling would say, as [`Leaf::form`](field@Leaf::form) does for a key.
+    Form(Form),
 }
 
 impl Element<'_> {
     fn record(self, depth: usize) -> Shape {
         match self {
             Self::Choice(variants) => Shape::Choice(owned(variants)),
+            Self::Form(form) => Shape::Form(form),
             Self::Fields(describe) => {
                 Shape::Fields(Sink::record(Vec::new(), depth, false, describe))
             }
@@ -219,6 +226,7 @@ impl Sink {
             ty: leaf.ty.map(str::to_owned),
             values: owned(leaf.values.unwrap_or_default()),
             bounds: leaf.bounds,
+            form: leaf.form,
             aliases: owned(leaf.aliases),
             note: leaf.note.map(str::to_owned),
             required: leaf.required,
