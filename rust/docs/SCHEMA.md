@@ -221,6 +221,49 @@ set of spellings at all, as here, `#[config(skip)]` the key, implement `Describe
 publish the constraint that is true, or hold a local enum in the config struct and convert after
 loading, which is the one route where every layer agrees by construction.
 
+## A value the deserialiser reads in its own format
+
+A `with` module decides a key's wire form, and the type token cannot say what it decided:
+`#[serde(with = "crate::duration")]` on a `Duration` makes the key a string like `"15m"`. The crate
+that owns the module publishes the form once, with a marker type implementing `Scalar`, and each
+field using the module points at it:
+
+```rust
+use terrace_config::schema::{Form, Scalar};
+
+/// Durations as `crate::duration` reads them.
+pub struct DurationText;
+
+impl Scalar for DurationText {
+    const FORM: Form = Form::string("duration")
+        .pattern("^[0-9]+(ms|s|m|h)( *[0-9]+(ms|s|m|h))*$")
+        .examples(&["15m", "1h 30m"]);
+}
+
+#[derive(Deserialize, Serialize, Default, Describe)]
+struct Session {
+    /// How long a session lives.
+    #[serde(with = "crate::duration", default = "default_ttl")]
+    #[config(scalar_from = "DurationText")]
+    ttl: Duration,
+}
+```
+
+The key publishes `{"type": "string", "pattern": …, "examples": ["15m", "1h 30m"]}`, the Type column
+shows `duration`, and `config.example.toml` writes the first example where no default was observed.
+A wrong path or a type without the implementation is a compile error. `#[config(scalar)]` names the
+field type's own implementation, and `element_scalar` and `element_scalar_from` describe one element
+of a container. `Form::integer`, `Form::number` and `Form::boolean` cover a value read as one of
+those, and `range(…)` bounds an integer or number form.
+
+The form wins over the type, because `with` changes the wire form even of a type this crate
+recognises. In exchange it is checked where it can be: a pattern outside the
+[portable subset](../../spec/v1/FORMAT.md#portable-patterns), a pattern on a form that is not a
+string, a range on one that is not a number and an example that fails the form are refused when the
+schema is read, naming the key. The observed default has to satisfy the form too, so a formatter and
+a pattern that disagree stop the contract. What cannot be checked is that the pattern accepts every
+string the deserialiser does. **Write it to accept more, never less.**
+
 ## A key that holds many of something
 
 `routes: Vec<RouteConfig>` is **one** key. An array index is not a key segment and no environment

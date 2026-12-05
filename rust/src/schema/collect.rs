@@ -7,9 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as Json};
-use terrace_describe::{Description, Field, Node, Shape};
+use terrace_describe::{Description, Field, Form, Node, Shape};
 
-use super::{Bounds, Key, TextForm, json_schema, refine, reload};
+use super::rust_type::Graft;
+use super::{Bounds, ELEMENT, Key, TextForm, form, json_schema, refine, reload};
 
 /// The keys read so far, and the scopes open around the next one.
 #[derive(Debug, Default)]
@@ -26,7 +27,12 @@ pub(super) struct Collector {
     /// Held beside the keys because an element has no path. It is composed into
     /// [`Key::constraint`] by [`Self::into_keys`], beside the constraint the key's own type
     /// justifies, so that the two cannot disagree.
-    elements: BTreeMap<usize, Map<String, Json>>,
+    ///
+    /// Each carries whether it wins over the spelling, which an element's wire form does and its
+    /// shape does not, as [`Graft::wins`] explains.
+    elements: BTreeMap<usize, (Map<String, Json>, bool)>,
+    /// The wire form each key reported, by that key's index in [`Self::keys`], for the same reason.
+    forms: BTreeMap<usize, Form>,
     /// The bounds each key reported, by that key's index in [`Self::keys`], for the same reason.
     bounds: BTreeMap<usize, Bounds>,
     /// The paths whose type refuses a key it did not declare, relative to this collector, so the
@@ -112,15 +118,27 @@ impl Collector {
     /// not a row in the key list.
     pub(super) fn into_keys(mut self) -> (Vec<Key>, BTreeSet<String>) {
         for (index, key) in self.keys.iter_mut().enumerate() {
-            key.constraint = json_schema::constraint(
-                key.ty.as_deref(),
-                &key.values,
-                self.elements.get(&index),
-                self.bounds.get(&index).copied(),
-            )
-            .map(Json::Object);
-            let (form, text) = json_schema::text_constraint(key.ty.as_deref(), &key.values);
-            key.text_form = form;
+            let bounds = self.bounds.get(&index).copied();
+            // A fixed set of values wins over a form for the reason it wins over an element: the
+            // derive refuses the pair, and a hand-written `Describe` reporting both gets the set.
+            let reported = self.forms.get(&index).filter(|_| key.values.is_empty());
+            let (constraint, (text_form, text)) = if let Some(reported) = reported {
+                (
+                    Some(form::constraint(reported, bounds, &key.path)),
+                    form::in_text(reported),
+                )
+            } else {
+                let element = self.elements.get(&index).map(|(schema, wins)| Graft {
+                    schema,
+                    wins: *wins,
+                });
+                (
+                    json_schema::constraint(key.ty.as_deref(), &key.values, element, bounds),
+                    json_schema::text_constraint(key.ty.as_deref(), &key.values),
+                )
+            };
+            key.constraint = constraint.map(Json::Object);
+            key.text_form = text_form;
             key.text_constraint = text.map(Json::Object);
         }
         (self.keys, self.closed)
@@ -145,7 +163,12 @@ impl Collector {
             env_file: None,
             secrets_file: None,
             docs: field.docs.clone(),
-            ty: field.ty.clone(),
+            // The form's name, where there is one: it is what the value *is* on the wire, and the
+            // type token names a Rust type the operator never writes. Every rendering showing a
+            // key's type shows this, which is the point of a form having a name.
+            ty: field
+                .form
+                .map_or_else(|| field.ty.clone(), |form| Some(form.name.to_owned())),
             values: field.values.clone(),
             aliases: alias_paths(&self.prefix, &field.aliases),
             env_aliases: Vec::new(),
@@ -175,22 +198,32 @@ impl Collector {
         if let Some(bounds) = field.bounds {
             self.bounds.insert(self.keys.len() - 1, bounds);
         }
+        if let Some(form) = field.form {
+            self.forms.insert(self.keys.len() - 1, form);
+        }
         if let Some(shape) = &field.element {
-            self.elements.insert(self.keys.len() - 1, element(shape));
+            let at = &self.keys[self.keys.len() - 1].path;
+            let grafted = element(shape, field.bounds, &format!("{at}.{ELEMENT}"));
+            self.elements.insert(self.keys.len() - 1, grafted);
         }
     }
 }
 
-/// `shape` as a JSON Schema object, ready to be grafted into the key's constraint.
-fn element(shape: &Shape) -> Map<String, Json> {
+/// `shape` as a JSON Schema object, ready to be grafted into the key's constraint, and whether it
+/// wins over what the spelling says at that position.
+///
+/// `bounds` are the key's, which land on the element: a form takes them in here, where it can be
+/// held to them and named at `at`, and the walk applies them to every other shape.
+fn element(shape: &Shape, bounds: Option<Bounds>, at: &str) -> (Map<String, Json>, bool) {
     match shape {
-        Shape::Choice(variants) => json_schema::choice(variants),
+        Shape::Choice(variants) => (json_schema::choice(variants), false),
         Shape::Fields(description) => {
             let mut collector = Collector::default();
             collector.read(description);
             let (keys, closed) = collector.into_keys();
-            json_schema::element_object(&keys, &closed)
+            (json_schema::element_object(&keys, &closed), false)
         }
+        Shape::Form(reported) => (form::constraint(reported, bounds, at), true),
         unknown => panic!(
             "this version of terrace-config cannot read what a configuration type reported about \
              its elements: {unknown:?}"

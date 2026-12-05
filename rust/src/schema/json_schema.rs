@@ -428,7 +428,7 @@ fn leaf(key: &Key, options: &JsonSchema) -> Map<String, Json> {
 pub(super) fn constraint(
     ty: Option<&str>,
     values: &[String],
-    element: Option<&Map<String, Json>>,
+    element: Option<rust_type::Graft<'_>>,
     bounds: Option<Bounds>,
 ) -> Option<Map<String, Json>> {
     if !values.is_empty() {

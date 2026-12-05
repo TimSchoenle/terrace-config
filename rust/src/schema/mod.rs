@@ -95,6 +95,7 @@ pub mod cli;
 mod collect;
 mod condition;
 mod contract;
+mod form;
 mod json_schema;
 mod markdown;
 mod pattern;
@@ -113,7 +114,8 @@ pub use json_schema::{DRAFT_07, DRAFT_2020_12, JsonSchema};
 pub use markdown::Column;
 pub use reload::{ReloadLayer, ReloadMode, ReloadSupport};
 pub use terrace_describe::{
-    Bound, Bounds, Condition, ELEMENT, Element, Leaf, Refine, Refinement, Reload, Sink, Values,
+    Bound, Bounds, Condition, ELEMENT, Element, Form, FormKind, Leaf, Refine, Refinement, Reload,
+    Scalar, Sink, Values,
 };
 // The trait, with the derive whose output names `::terrace_config::schema`, so that a crate deriving
 // it needs no dependency on `terrace-describe`.

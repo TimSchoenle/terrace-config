@@ -1,0 +1,31 @@
+# Configuration for a service reading SESSION_-prefixed keys.
+#
+# Generated from the configuration type, so it lists every key that type can carry and nothing
+# else. Each key shows the value it already has, commented out: a commented key and a deleted key
+# mean the same thing to the loader, so uncomment one only to change it. A key that is not
+# commented out has no default, and nothing loads until something supplies it.
+#
+# Three layers can supply any key below, and all three win over this file: the environment
+# variable named above the key, a file named by that variable plus `_FILE`, and a key-named file
+# in the secrets directory. A secret belongs in one of those — this file is usually committed.
+#
+# Read before this file exists:
+#
+#   SESSION_CONFIG — config, default `config.toml`
+#     Names the TOML layer: a file, or a directory whose `*.toml` files are all merged in name
+#     order.
+#
+#   SESSION_SECRETS_DIR — secrets dir
+#     Names a directory of key-named files — a mounted Kubernetes `Secret` volume. Each file
+#     supplies the key its name spells.
+
+# How long a session lives.
+# Type: duration
+# Matches: ^[0-9]+s$
+# Also from: SESSION_TTL, SESSION_TTL_FILE=/path/to/file, ttl in the secrets directory
+# ttl = "900s"
+
+# Concurrent sessions per user.
+# Type: slots
+# Also from: SESSION_SLOTS, SESSION_SLOTS_FILE=/path/to/file, slots in the secrets directory
+# slots = 3

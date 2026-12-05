@@ -105,7 +105,7 @@ by the meta-schema except `constraint`, `text_constraint`, `unreachable` and `re
 | `docs` | Whatever your language annotates fields with: doc comments, an annotation, field metadata. Empty when there is none. |
 | `ty` | Your language's own spelling of the type, optionality stripped. Printed, never matched on ([`foreign-ty`](conformance/foreign-ty/)). |
 | `values` | The members of a choice type, as the loader accepts them. Empty otherwise. |
-| `constraint` | What the type certainly guarantees, as JSON Schema. Omit it rather than guess. |
+| `constraint` | What the type certainly guarantees, as JSON Schema. Omit it rather than guess. A form the deserialiser's owner states (`type`, `pattern`, `examples`) may stand in for the type's ([The two spaces](FORMAT.md#the-two-spaces)). |
 | `text_constraint` | A pattern over the raw variable text, **measured** against the loader. Omit it when you measured nothing. |
 | `text_form` | `text`, `integer`, `boolean`, `choice`, `structured` or `unknown`. Always present. |
 | `aliases` and the three alias lists | Other spellings that load, each through the same derivation. Empty when there are none. |

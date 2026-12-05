@@ -416,18 +416,43 @@ fn literal(key: &Key, options: &TomlExample) -> String {
     {
         return literal;
     }
-    placeholder(key.ty.as_deref(), &options.placeholder)
+    // A form's first example, where the key's form shipped one: a value the library says is
+    // typical is a better thing to show than a placeholder of the right shape.
+    if let Some(serde_json::Value::Object(constraint)) = &key.constraint
+        && let Some(literal) = constraint
+            .get("examples")
+            .and_then(serde_json::Value::as_array)
+            .and_then(|examples| examples.first())
+            .and_then(json_literal)
+    {
+        return literal;
+    }
+    placeholder(key, &options.placeholder)
+}
+
+/// A JSON scalar as TOML, or [`None`] for anything else.
+fn json_literal(value: &serde_json::Value) -> Option<String> {
+    use serde_json::Value;
+
+    match value {
+        Value::String(string) => Some(toml_string(string)),
+        Value::Bool(boolean) => Some(boolean.to_string()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
 }
 
 /// A value of the key's type that is still obviously not an answer.
-fn placeholder(ty: Option<&str>, text: &str) -> String {
-    // No bounds: this picks a placeholder from the *shape* (a number, a string, an array), and the
-    // interval a number has to fall in does not change which of those it is.
-    let interpreted = ty.and_then(|ty| super::rust_type::interpret(ty, None));
-    let shape = interpreted
-        .as_ref()
-        .and_then(|schema| schema.get("type"))
-        .and_then(serde_json::Value::as_str);
+fn placeholder(key: &Key, text: &str) -> String {
+    // From the constraint's `type`, which is what a validator will hold the value to and which
+    // already says everything the spelling did. Reading the spelling again would miss a form, whose
+    // name is not a Rust type at all.
+    let shape = match &key.constraint {
+        Some(serde_json::Value::Object(constraint)) => {
+            constraint.get("type").and_then(serde_json::Value::as_str)
+        }
+        _ => None,
+    };
 
     match shape {
         Some("boolean") => "false".to_owned(),
