@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.20.0](https://github.com/TimSchoenle/terrace-config/compare/v0.19.0...v0.20.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **schema:** the pinned terrace-describe tag moves to terrace-describe-v1.1.0, so every crate in a build implementing `Describe` has to name that tag.
+
+### Features
+
+* prune unnecessary cargo-deny skip entries automatically ([#451](https://github.com/TimSchoenle/terrace-config/issues/451)) ([4b1a61f](https://github.com/TimSchoenle/terrace-config/commit/4b1a61fee8c294f24d21305bfa43beb7a8077894))
+* **schema:** render a library-supplied wire form ([#456](https://github.com/TimSchoenle/terrace-config/issues/456)) ([38726ce](https://github.com/TimSchoenle/terrace-config/commit/38726ce3c0a85733c8485d95c1075d5f5acd156c))
+
+
+### Dependencies
+
+* **deps:** update rust crate jsonschema to v0.63.2 ([#439](https://github.com/TimSchoenle/terrace-config/issues/439)) ([e29c9b6](https://github.com/TimSchoenle/terrace-config/commit/e29c9b674b83cada6361c245590f7092863dc43b))
+* **deps:** update rust crate jsonschema to v0.64.0 ([#454](https://github.com/TimSchoenle/terrace-config/issues/454)) ([1a48333](https://github.com/TimSchoenle/terrace-config/commit/1a48333f938dbaa3ea70c587f2086efc40de6e24))
+
 ## [0.19.0](https://github.com/TimSchoenle/terrace-config/compare/v0.18.3...v0.19.0) (2026-11-29)
 
 
