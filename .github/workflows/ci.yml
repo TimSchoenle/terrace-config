@@ -73,21 +73,25 @@ jobs:
       #
       # Recognised by its branch and its author, as `TimSchoenle/actions` does: a `release-please--`
       # branch of this repository (so no fork can claim the name), opened by the release App
-      # (automatic-release-manager, user id 248313786). The component at the end of the branch
-      # name says which package it releases, which picks the checks the `release` job runs.
+      # (`RELEASE_BOT_USER_ID` below). The component at the end of the branch name says which
+      # package it releases, which picks the checks the `release` job runs. Decided once, here;
+      # every gated job reads this job's outputs.
       - name: release pull request
         id: release
         env:
-          RELEASE: >-
-            ${{ github.event_name == 'pull_request'
-            && startsWith(github.event.pull_request.head.ref, 'release-please--')
-            && github.event.pull_request.head.repo.full_name == github.repository
-            && github.event.pull_request.user.id == 248313786 }}
+          # automatic-release-manager[bot], the GitHub App that opens the release-please pull
+          # requests. Its user id, not its login: an id cannot be taken over by renaming.
+          RELEASE_BOT_USER_ID: "248313786"
+          AUTHOR_ID: ${{ github.event.pull_request.user.id }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           set -euo pipefail
           package=""
-          if [ "$RELEASE" = "true" ]; then
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] \
+            && [[ "$HEAD_REF" == release-please--* ]] \
+            && [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] \
+            && [ "$AUTHOR_ID" = "$RELEASE_BOT_USER_ID" ]; then
             # The component names from `release-please-config.json`, mapped to their directories.
             case "${HEAD_REF##*--components--}" in
               terrace-config) package=rust ;;
