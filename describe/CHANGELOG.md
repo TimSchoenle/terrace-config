@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/TimSchoenle/terrace-config/compare/terrace-describe-v1.0.1...terrace-describe-v1.1.0) (2026-12-05)
+
+
+### Features
+
+* **describe:** publish a value's wire form through Scalar and Form ([#455](https://github.com/TimSchoenle/terrace-config/issues/455)) ([02d3fba](https://github.com/TimSchoenle/terrace-config/commit/02d3fba0afcb5324e9e9326182d42ff35990644c))
+* prune unnecessary cargo-deny skip entries automatically ([#451](https://github.com/TimSchoenle/terrace-config/issues/451)) ([4b1a61f](https://github.com/TimSchoenle/terrace-config/commit/4b1a61fee8c294f24d21305bfa43beb7a8077894))
+
 ## [1.0.1](https://github.com/TimSchoenle/terrace-config/compare/terrace-describe-v1.0.0...terrace-describe-v1.0.1) (2026-11-29)
 
 
