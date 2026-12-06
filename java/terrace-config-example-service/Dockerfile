@@ -20,7 +20,7 @@ WORKDIR /src
 COPY . .
 RUN ./gradlew --no-daemon --console=plain :terrace-config-example-service:installDist :terrace-config-example-service:terraceContract
 
-FROM eclipse-temurin:25.0.5.1_2-jre-noble@sha256:e7c82c0971967388515e64f063e4dd5a162c5250991ba514a3f33d2146037185
+FROM eclipse-temurin:25.0.5.1_2-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
 COPY --from=build /src/terrace-config-example-service/build/install/terrace-config-example-service /app
 COPY --from=build /src/terrace-config-example-service/build/terrace/contract.json /config/contract.json
 # terrace-config:labels:begin
