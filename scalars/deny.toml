@@ -1,0 +1,42 @@
+# `cargo deny check`, run by ci.yml on every push and pull request.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+ignore = []
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "ISC",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.93
+
+[bans]
+# `deny` with an explicit skip list below: a new duplicate fails CI and gets a decision, instead of
+# joining a warning nobody reads. CI runs cargo-deny with `-D unnecessary-skip`, and the Generate
+# workflow deletes an entry on the pull request that resolves its duplicate
+# (rust/cargo-deny-prune), so the list shrinks on its own and only grows by review.
+multiple-versions = "deny"
+wildcards = "deny"
+deny = []
+
+# Duplicate versions allowed for now; empty because the graph has none. Add an entry, with a
+# comment saying why it cannot collapse yet, only after review. Keep one entry per line and no
+# multi-line strings in this array: the pruning edits it line by line.
+skip = [
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/TimSchoenle/terrace-config"]
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

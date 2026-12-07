@@ -71,6 +71,7 @@ jobs:
             rust/deny.toml
             cli/deny.toml
             describe/deny.toml
+            scalars/deny.toml
 
       # A deny.toml is in allowed_paths only so the Generate workflow can delete skip entries cargo-deny
       # calls unnecessary. Anything else in it fails here, before the App key is used, and nothing is
@@ -95,6 +96,7 @@ jobs:
       #   rust/deny.toml        `cargo-deny-skips`
       #   cli/deny.toml         `cargo-deny-skips`
       #   describe/deny.toml    `cargo-deny-skips`
+      #   scalars/deny.toml     `cargo-deny-skips`
       #
       # It gets the patch only when the check succeeded, so a skipped check leaves nothing to commit.
       - name: Commit The Generated Files
@@ -113,4 +115,5 @@ jobs:
             rust/deny.toml
             cli/deny.toml
             describe/deny.toml
+            scalars/deny.toml
           commit_message: 'chore: update generated files'

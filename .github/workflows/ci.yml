@@ -38,7 +38,7 @@ jobs:
       # `true` only for a release-please pull request. The suites skip, and `release` checks what
       # such a pull request can still break.
       release: ${{ steps.release.outputs.release == 'true' }}
-      # The package it releases: one of `rust describe cli java`.
+      # The package it releases: one of `rust describe scalars cli java`.
       release-packages: ${{ steps.release.outputs.packages }}
     steps:
       - name: Harden Runner
@@ -96,6 +96,7 @@ jobs:
             case "${HEAD_REF##*--components--}" in
               terrace-config) package=rust ;;
               terrace-describe) package=describe ;;
+              terrace-scalars) package=scalars ;;
               terrace-contract) package=cli ;;
               terrace-config-java) package=java ;;
               # A component added to the config but not here: run everything rather than nothing.
@@ -221,7 +222,7 @@ jobs:
   # needs no environment and no secret. `.github/codecov.yml` decides what the Codecov statuses
   # check.
   #
-  # One entry per Cargo workspace: `cli/` and `describe/` are workspaces of their own, so
+  # One entry per Cargo workspace: `cli/`, `describe/` and `scalars/` are workspaces of their own, so
   # `--workspace` from `rust/` never reaches them. `cli`'s default features are all of its features, so `--all-features` runs
   # the same tests as the `cli` job's `cargo test`.
   coverage-rust:
@@ -236,7 +237,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        workspace: [rust, cli, describe]
+        workspace: [rust, cli, describe, scalars]
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -567,6 +568,11 @@ jobs:
           command: check
           manifest-path: describe/Cargo.toml
           command-arguments: -D unnecessary-skip
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+          manifest-path: scalars/Cargo.toml
+          command-arguments: -D unnecessary-skip
       # `cli/` is a second workspace and a second dependency tree (an archive reader, a hash, a
       # YAML reader, a schema validator), none of which this action would see from the root.
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
@@ -602,6 +608,8 @@ jobs:
         working-directory: rust
       - run: cargo check --workspace --all-targets
         working-directory: describe
+      - run: cargo check --all-targets --all-features
+        working-directory: scalars
       # Declared in `cli/Cargo.toml` as well, and checked by nothing until now: it is the version
       # a consuming repository has to be able to build the toolchain with.
       - run: cargo check --workspace --all-features --all-targets
@@ -792,6 +800,42 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+  # `terrace-scalars` is a workspace of its own too, consumed by tag like `terrace-describe`, so it
+  # is checked the same way: alone, with each feature set built on its own.
+  scalars:
+    name: scalars
+    needs: changes
+    if: needs.changes.outputs.release != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: scalars
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo clippy --all-targets --no-default-features -- -D warnings
+      - run: cargo test --all-features
+      - run: cargo test --no-default-features
+      # No dev-dependencies in the graph, so a feature only unified in by one fails here.
+      - run: cargo check --lib --no-default-features
+      - run: cargo check --lib --no-default-features --features time
+      - run: cargo doc --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
+
   # What a release pull request can still break, and so the only job that runs on one. The
   # `changes` job decides which package it releases.
   #
@@ -799,6 +843,7 @@ jobs:
   #   `examples/service/contract.json` pins it byte for byte (an `extra-files` entry). Its test is
   #   the check that release-please rewrote both sides.
   # - `describe`: the package and its proc-macro half are pinned to each other by exact version.
+  # - `scalars`: nothing pins its version; a build is the whole check.
   # - `cli`: the only workspace with a committed lockfile, which has to agree with the new version.
   # - `java`: only `gradle.properties` moves, and nothing reads it but the build; nothing to run.
   #
@@ -823,7 +868,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        if: contains(needs.changes.outputs.release-packages, 'rust') || contains(needs.changes.outputs.release-packages, 'describe') || contains(needs.changes.outputs.release-packages, 'cli')
+        if: contains(needs.changes.outputs.release-packages, 'rust') || contains(needs.changes.outputs.release-packages, 'describe') || contains(needs.changes.outputs.release-packages, 'scalars') || contains(needs.changes.outputs.release-packages, 'cli')
       - name: rust
         if: contains(needs.changes.outputs.release-packages, 'rust')
         run: cargo test --all-features --test example_service
@@ -832,6 +877,10 @@ jobs:
         if: contains(needs.changes.outputs.release-packages, 'describe')
         run: cargo check --workspace --all-targets
         working-directory: describe
+      - name: scalars
+        if: contains(needs.changes.outputs.release-packages, 'scalars')
+        run: cargo check --all-targets --all-features
+        working-directory: scalars
       - name: cli
         if: contains(needs.changes.outputs.release-packages, 'cli')
         run: cargo check --locked --all-targets
@@ -854,6 +903,7 @@ jobs:
         features,
         doc,
         describe,
+        scalars,
         fuzz,
         deny,
         msrv,
