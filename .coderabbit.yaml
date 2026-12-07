@@ -43,6 +43,11 @@ reviews:
         name the same tag, so any release costs a coordinated move. Flag logic that interprets a
         description (it belongs in `terrace-config`) and any public type that can grow without
         being `#[non_exhaustive]`.
+    - path: "scalars/**/*.rs"
+      instructions: |
+        `terrace-scalars`, shared configuration scalars consumed by tag. A form's pattern and
+        examples are part of every consumer's published schema. Flag a pattern that accepts what
+        the parser refuses (other than a total too long to hold) or refuses what it accepts.
     - path: "rust/src/**/*.rs"
       instructions: |
         The `terrace-config` library, consumed by tag from other
