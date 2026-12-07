@@ -835,6 +835,10 @@ jobs:
       - run: cargo doc --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
+      # Again without features: a doc link to a feature-gated item only resolves with the feature.
+      - run: cargo doc --no-deps --no-default-features
+        env:
+          RUSTDOCFLAGS: -D warnings
 
   # What a release pull request can still break, and so the only job that runs on one. The
   # `changes` job decides which package it releases.

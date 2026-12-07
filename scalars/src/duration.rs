@@ -7,7 +7,7 @@
 //! the same value and is what terrace-config shows as an observed default.
 //!
 //! For `#[serde(with = "…")]` (feature `serde`): this module handles [`std::time::Duration`], and
-//! [`time`](mod@time) handles `time::Duration` (feature `time`).
+//! the `time` submodule handles `time::Duration` (feature `time`).
 //!
 //! The grammar is a subset of the `humantime` crate's, written here rather than taken from it:
 //! RUSTSEC-2026-0542 marks that crate unmaintained.
