@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.20.1](https://github.com/TimSchoenle/terrace-config/compare/v0.20.0...v0.20.1) (2026-12-10)
+
+
+### Dependencies
+
+* **deps:** update rust crate jsonschema to v0.64.1 ([#460](https://github.com/TimSchoenle/terrace-config/issues/460)) ([4533d37](https://github.com/TimSchoenle/terrace-config/commit/4533d37446b28991f485d7d348f3ac7617a3802c))
+* **deps:** update rust crate jsonschema to v0.65.0 ([#478](https://github.com/TimSchoenle/terrace-config/issues/478)) ([86d4909](https://github.com/TimSchoenle/terrace-config/commit/86d4909e382fbb55db4620352a0276dd493afb41))
+* **deps:** update rust crate serde to v1.0.230 ([#475](https://github.com/TimSchoenle/terrace-config/issues/475)) ([ca52f12](https://github.com/TimSchoenle/terrace-config/commit/ca52f1218c9e5e8b5a3ed427f14f9be5223e2533))
+* **deps:** update rust crate serde_json to v1.0.157 [security] ([#468](https://github.com/TimSchoenle/terrace-config/issues/468)) ([e2d1498](https://github.com/TimSchoenle/terrace-config/commit/e2d149872553757149478011e38939225166a070))
+
 ## [0.20.0](https://github.com/TimSchoenle/terrace-config/compare/v0.19.0...v0.20.0) (2026-12-05)
 
 
