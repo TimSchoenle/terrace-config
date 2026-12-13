@@ -2,7 +2,7 @@
 name = "terrace-describe-macros"
 # Version-locked to `terrace-describe`, which depends on it by path: the two are one artefact split
 # in half only because a proc-macro crate cannot export anything else.
-version = "1.1.0"
+version = "1.1.1"
 edition = "2024"
 authors = ["Tim Schönle"]
 license = "MIT"
