@@ -7,7 +7,7 @@ reads `1h 30m` the same way and publishes the same schema for it.
 <!-- x-release-please-start-version -->
 ```toml
 [dependencies]
-terrace-scalars = { git = "https://github.com/TimSchoenle/terrace-config", tag = "terrace-scalars-v0.1.0" }
+terrace-scalars = { git = "https://github.com/TimSchoenle/terrace-config", tag = "terrace-scalars-v0.1.1" }
 ```
 <!-- x-release-please-end -->
 
