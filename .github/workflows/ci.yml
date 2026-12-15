@@ -209,7 +209,7 @@ jobs:
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
-      - uses: TimSchoenle/actions/actions/rust/test@007ae8a761c2009c3489bad6ea20baf7df2c3906 # tag=actions-rust-test-v2.0.8
+      - uses: TimSchoenle/actions/actions/rust/test@96e7d418d3210ad152af9cb3af87884949ff3529 # tag=actions-rust-test-v2.0.10
         with:
           source_directory: rust
           # `--all-features` is what compiles the integration tests at all: they run inside
@@ -253,7 +253,7 @@ jobs:
         uses: ./.github/actions/install-oras # zizmor: ignore[self-repository] -- actionlint rejects the $/ syntax as an action without a ref.
         if: matrix.workspace == 'cli'
       - name: Run Coverage
-        uses: TimSchoenle/actions/actions/rust/coverage-codecov@007ae8a761c2009c3489bad6ea20baf7df2c3906 # tag=actions-rust-coverage-codecov-v2.1.8
+        uses: TimSchoenle/actions/actions/rust/coverage-codecov@96e7d418d3210ad152af9cb3af87884949ff3529 # tag=actions-rust-coverage-codecov-v2.1.10
         env:
           ORAS_BIN: ${{ steps.oras.outputs.path }}
         with:
@@ -360,7 +360,7 @@ jobs:
         with:
           toolchain: nightly
           components: clippy
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-fuzz
       - name: Replay the corpus
@@ -493,7 +493,7 @@ jobs:
       # `build-root-directory` was a v2/v3 input; this action version has no such input (cache
       # scoping is inferred from the wrapper's own location), and passing it just emits an
       # "unexpected input" warning. The build directory is set on the run step below instead.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       # `terraceContractCheck` fails when an example's committed contract.json no longer matches
       # what its types emit; `terraceContract` stamps and conforms that emission.
       - run: >-
