@@ -58,7 +58,7 @@ jobs:
           docker build -f examples/service/Dockerfile -t orders-service:ci .
           docker save orders-service:ci --output "${RUNNER_TEMP}/orders-service.tar"
       - name: Check the image
-        uses: TimSchoenle/actions/actions/terrace/image@29c5a7ffacf228e45dd0320c9d83ce776fc08123 # tag=actions-terrace-image-v1.1.10
+        uses: TimSchoenle/actions/actions/terrace/image@96e7d418d3210ad152af9cb3af87884949ff3529 # tag=actions-terrace-image-v1.1.12
         with:
           version: ${{ env.TERRACE_CONTRACT_VERSION }}
           working_directory: rust
@@ -99,7 +99,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Build the image
         working-directory: java
         env:
@@ -109,7 +109,7 @@ jobs:
           docker build -f "${EXAMPLE}/Dockerfile" -t "${EXAMPLE}:ci" .
           docker save "${EXAMPLE}:ci" --output "${RUNNER_TEMP}/${EXAMPLE}.tar"
       - name: Check the committed contract
-        uses: TimSchoenle/actions/actions/terrace/image@29c5a7ffacf228e45dd0320c9d83ce776fc08123 # tag=actions-terrace-image-v1.1.10
+        uses: TimSchoenle/actions/actions/terrace/image@96e7d418d3210ad152af9cb3af87884949ff3529 # tag=actions-terrace-image-v1.1.12
         with:
           version: ${{ env.TERRACE_CONTRACT_VERSION }}
           working_directory: java
@@ -126,7 +126,7 @@ jobs:
           EXAMPLE: ${{ matrix.example }}
         run: ./gradlew -q --console=plain ":${EXAMPLE}:terraceContract"
       - name: Check the image
-        uses: TimSchoenle/actions/actions/terrace/image@29c5a7ffacf228e45dd0320c9d83ce776fc08123 # tag=actions-terrace-image-v1.1.10
+        uses: TimSchoenle/actions/actions/terrace/image@96e7d418d3210ad152af9cb3af87884949ff3529 # tag=actions-terrace-image-v1.1.12
         with:
           version: ${{ env.TERRACE_CONTRACT_VERSION }}
           working_directory: java
