@@ -38,8 +38,6 @@ deny = []
 # (2026-12-04). A record of the current state, not an approval. Keep one entry per line and no
 # multi-line strings in this array: the pruning edits it line by line.
 skip = [
-    { crate = "getrandom" },
-    { crate = "r-efi" },
     { crate = "syn" },
 ]
 
