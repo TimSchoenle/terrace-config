@@ -204,7 +204,7 @@ jobs:
       # pins, so it is built from source every time: a cache is state another workflow can write,
       # and "the bytes came from a cache somebody else filled" is not something a signature should
       # ever be asserting.
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           target: ${{ matrix.target }}
           cache: false
