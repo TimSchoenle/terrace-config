@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.6](https://github.com/TimSchoenle/terrace-config/compare/terrace-config-java-v0.8.5...terrace-config-java-v0.8.6) (2026-12-19)
+
+
+### Dependencies
+
+* **deps:** update eclipse-temurin:25.0.5.1_2-jdk-noble docker digest to 0538ad2 ([#485](https://github.com/TimSchoenle/terrace-config/issues/485)) ([8ef81f1](https://github.com/TimSchoenle/terrace-config/commit/8ef81f14864048cd9b931ca0222102aa70610630))
+* **deps:** update eclipse-temurin:25.0.5.1_2-jre-noble docker digest to 4d4dcd2 ([#486](https://github.com/TimSchoenle/terrace-config/issues/486)) ([6899379](https://github.com/TimSchoenle/terrace-config/commit/6899379d2ca71b9e7878b6168541afcf300f4024))
+* **deps:** update gradle to v9.9.4 [security] ([#479](https://github.com/TimSchoenle/terrace-config/issues/479)) ([8730cfb](https://github.com/TimSchoenle/terrace-config/commit/8730cfbb789297e095806e9b90dbd0ca69d6b34f))
+* **deps:** update jackson monorepo ([c271ce6](https://github.com/TimSchoenle/terrace-config/commit/c271ce6fd39736b33c4bd7100014c1814f7d538b))
+* **deps:** update jackson monorepo ([#488](https://github.com/TimSchoenle/terrace-config/issues/488)) ([c271ce6](https://github.com/TimSchoenle/terrace-config/commit/c271ce6fd39736b33c4bd7100014c1814f7d538b))
+
 ## [0.8.5](https://github.com/TimSchoenle/terrace-config/compare/terrace-config-java-v0.8.4...terrace-config-java-v0.8.5) (2026-12-08)
 
 
