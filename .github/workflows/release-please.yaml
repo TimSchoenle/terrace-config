@@ -4,6 +4,12 @@ name: release-please
 # accumulating every conventional commit since the last tag; merging it writes `CHANGELOG.md`,
 # bumps `Cargo.toml`/`Cargo.lock`, tags the repository and publishes the GitHub release.
 #
+# Except for `terrace-contract`, whose release carries assets. Releases are immutable, so a
+# published release rejects new assets: its release is created as a draft (with its tag created
+# straight away by `force-tag-creation`, which `release-cli.yml` resolves), the assets are attached
+# to the draft, and `publish-cli-release` publishes it once every upload has succeeded. The next
+# release pull request is opened only after that, by `release-pr`.
+#
 # The packages are released differently on purpose.
 #
 # `terrace-config`, the root, publishes nothing: it sets `publish = false` and is consumed as a
@@ -52,8 +58,8 @@ jobs:
       deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Nothing for `GITHUB_TOKEN`: every write below (the release commit, the tag, the GitHub
-    # release and the release pull request) is made with the App token minted in this job.
+    # Nothing for `GITHUB_TOKEN`: every write below (the tags, the GitHub releases and the labels
+    # on the merged release pull requests) is made with the App token minted in this job.
     permissions: {}
     # Per package, because `release-please` namespaces its outputs by path once a manifest names
     # more than one: `<path>--release_created`, where `<path>` is the key under `packages` in
@@ -68,17 +74,16 @@ jobs:
         with:
           egress-policy: audit
 
-      # An App installation token, not `GITHUB_TOKEN`. Commits pushed with the default token do
-      # not trigger workflows, which would leave the release pull request without the `ci` check
-      # it has to pass and without the README render described above.
+      # An App installation token, not `GITHUB_TOKEN`: the tag ruleset lets only the release bot
+      # create release tags.
       - name: Generate Bot Token
         id: generate_token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.RELEASE_BOT_APP_ID }}
           private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
-          permission-contents: write # release commit, tag and GitHub release
-          permission-pull-requests: write # open and maintain the release pull request
+          permission-contents: write # tags and GitHub releases
+          permission-pull-requests: write # label the merged release pull request as tagged
 
       - name: Run release-please
         id: release
@@ -87,6 +92,9 @@ jobs:
           token: ${{ steps.generate_token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          # Releases only. The release pull requests are `release-pr`'s, which runs once the
+          # `terrace-contract` release, if there is one, has been published.
+          skip-github-pull-request: true
 
   # ------------------------------------------------------------------------------------------
   # Publishing what was just tagged
@@ -116,3 +124,80 @@ jobs:
     uses: $/.github/workflows/release-cli.yml
     with:
       tag: ${{ needs.release-please.outputs.cli_tag }}
+
+  # The `terrace-contract` release is a draft until here: an immutable release rejects assets once
+  # published, so it is published only after `publish-cli` attached all of them. If publishing
+  # failed partway, re-running the failed jobs of this run uploads again to the draft and then
+  # publishes it.
+  publish-cli-release:
+    name: Publish terrace-contract release
+    needs: [release-please, publish-cli]
+    if: needs.release-please.outputs.cli_released == 'true'
+    environment:
+      name: release
+      deployment: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      # The release bot, which made the release and its tag, and the only identity the tag
+      # ruleset lets touch release tags.
+      - name: Generate Bot Token
+        id: generate_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write # publish the draft release
+
+      - name: Publish the draft release
+        env:
+          GH_TOKEN: ${{ steps.generate_token.outputs.token }}
+          TAG: ${{ needs.release-please.outputs.cli_tag }}
+        run: |
+          gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+          gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.sha'
+
+  # Opens and maintains the release pull requests. After `publish-cli-release` when there was a
+  # `terrace-contract` release, so the next one is cut against a published release; straight after
+  # `release-please` otherwise.
+  release-pr:
+    name: Release PR
+    needs: [release-please, publish-cli-release]
+    if: ${{ !cancelled() && needs.release-please.result == 'success' && (needs.publish-cli-release.result == 'success' || (needs.publish-cli-release.result == 'skipped' && needs.release-please.outputs.cli_released != 'true')) }}
+    environment:
+      name: release
+      deployment: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Nothing for `GITHUB_TOKEN`, as in `release-please`: the App token below makes every write.
+    permissions: {}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      # An App installation token for the same reason as in `release-please`: commits pushed with
+      # `GITHUB_TOKEN` do not trigger the release pull request's checks.
+      - name: Generate Bot Token
+        id: generate_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write # the release branch and its commit
+          permission-pull-requests: write # open and maintain the release pull request
+
+      - name: Run release-please
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        with:
+          token: ${{ steps.generate_token.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: true

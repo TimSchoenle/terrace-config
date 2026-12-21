@@ -22,10 +22,10 @@ name: release-cli
 # whose signer identity does not match the one it pins; a tool that validates signed documents,
 # arriving unsigned, is a hole in the same argument.
 #
-# Called by `release-please.yaml` once it has cut the `cli` package's tag, and callable by hand
-# against a tag that already exists. It publishes what that tag names and never decides what to
-# release: the version, the changelog and the tag are release-please's, and a publisher that also
-# chose a version would be a second place the version lives.
+# Called by `release-please.yaml` once it has cut the `cli` package's tag and draft release, and
+# callable by hand against a tag that already exists. It publishes what that tag names and never
+# decides what to release: the version, the changelog and the tag are release-please's, and a
+# publisher that also chose a version would be a second place the version lives.
 
 on:
   # Called by `release-please.yaml` in the same run that cut the tag, rather than triggered by the
@@ -41,7 +41,10 @@ on:
 
   # And by hand, against a tag that already exists: a publish that failed halfway (a registry
   # outage, an expired token) is re-run rather than re-tagged. Dispatched from `main` only; the
-  # `resolve` job below refuses any other ref.
+  # `resolve` job below refuses any other ref. Releases are immutable, so assets attach only while
+  # the release is still a draft, and a dispatch does not publish it: re-running the failed jobs of
+  # the `release-please.yaml` run is the recovery that does both. After a dispatch, the draft has to
+  # be published by hand, by the release bot.
   workflow_dispatch:
     inputs:
       tag:
@@ -346,7 +349,8 @@ jobs:
       # `--clobber` stays, for the re-run the trigger above documents: a publish that failed after
       # uploading some assets must be able to replace them on the next attempt. What it can
       # overwrite is bounded by `resolve`: only a `main` run, only an existing release tag, and only
-      # bytes built from that tag's commit on `main`.
+      # bytes built from that tag's commit on `main`. Releases are immutable, so this works only
+      # while the release is still the draft `release-please.yaml` publishes after this workflow.
       - name: Attach
         env:
           GH_TOKEN: ${{ github.token }}
