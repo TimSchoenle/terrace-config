@@ -12,7 +12,7 @@ lombok-plugin = "9.8.3"
 spotless-plugin = "8.12.0"
 palantir-java-format = "2.98.0"
 json-schema-validator = "3.0.9"
-spring-boot = "4.1.4"
+spring-boot = "4.2.1"
 # The last Spring Boot 3 line, for the one class terrace-config-spring-boot compiles against it.
 # renovate.json keeps it below 4.
 spring-boot3 = "3.5.16"
