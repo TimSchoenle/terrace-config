@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.8.6](https://github.com/TimSchoenle/terrace-config/compare/terrace-config-java-v0.8.5...terrace-config-java-v0.8.6) (2026-12-22)
+
+
+### Bug Fixes
+
+* **java:** register _FILE indirection on Spring Boot 4.2 ([#502](https://github.com/TimSchoenle/terrace-config/issues/502)) ([5b3a4e8](https://github.com/TimSchoenle/terrace-config/commit/5b3a4e854c944f44156157fc1c684cd4dc8135e0))
+
+
+### Dependencies
+
+* **deps:** update dependency org.springframework.boot:spring-boot-starter-test to v4.1.4 ([#495](https://github.com/TimSchoenle/terrace-config/issues/495)) ([dfdc45c](https://github.com/TimSchoenle/terrace-config/commit/dfdc45c4445ad67e4ef8ac16b27df262e530a1d7))
+* **deps:** update eclipse-temurin:25.0.5.1_2-jdk-noble docker digest to 0538ad2 ([#485](https://github.com/TimSchoenle/terrace-config/issues/485)) ([8ef81f1](https://github.com/TimSchoenle/terrace-config/commit/8ef81f14864048cd9b931ca0222102aa70610630))
+* **deps:** update eclipse-temurin:25.0.5.1_2-jdk-noble docker digest to 4b8048a ([#497](https://github.com/TimSchoenle/terrace-config/issues/497)) ([4c5d7ac](https://github.com/TimSchoenle/terrace-config/commit/4c5d7ac53a30180a8f517b4d05e34f6f071e7b79))
+* **deps:** update eclipse-temurin:25.0.5.1_2-jre-noble docker digest to 4d4dcd2 ([#486](https://github.com/TimSchoenle/terrace-config/issues/486)) ([6899379](https://github.com/TimSchoenle/terrace-config/commit/6899379d2ca71b9e7878b6168541afcf300f4024))
+* **deps:** update eclipse-temurin:25.0.5.1_2-jre-noble docker digest to e1f5736 ([#498](https://github.com/TimSchoenle/terrace-config/issues/498)) ([3fae744](https://github.com/TimSchoenle/terrace-config/commit/3fae7443a1295c63ed26f7e833e1ef65e887720e))
+* **deps:** update gradle to v9.9.4 [security] ([#479](https://github.com/TimSchoenle/terrace-config/issues/479)) ([8730cfb](https://github.com/TimSchoenle/terrace-config/commit/8730cfbb789297e095806e9b90dbd0ca69d6b34f))
+* **deps:** update jackson monorepo ([c271ce6](https://github.com/TimSchoenle/terrace-config/commit/c271ce6fd39736b33c4bd7100014c1814f7d538b))
+* **deps:** update jackson monorepo ([#488](https://github.com/TimSchoenle/terrace-config/issues/488)) ([c271ce6](https://github.com/TimSchoenle/terrace-config/commit/c271ce6fd39736b33c4bd7100014c1814f7d538b))
+* **deps:** update spring boot to v4.2.0 ([#421](https://github.com/TimSchoenle/terrace-config/issues/421)) ([9b731d1](https://github.com/TimSchoenle/terrace-config/commit/9b731d1fa22d33f6ff8ece71145b0983c810e575))
+
 ## [0.8.5](https://github.com/TimSchoenle/terrace-config/compare/terrace-config-java-v0.8.4...terrace-config-java-v0.8.5) (2026-12-08)
 
 
