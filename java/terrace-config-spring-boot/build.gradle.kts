@@ -11,6 +11,35 @@ plugins {
     id("terrace-config.publish-conventions")
 }
 
+// Spring Boot 4.2 removed the `EnvironmentPostProcessor` interface Spring Boot 3 loads, and Spring
+// Boot 3 does not have its replacement, so the Spring Boot 3 post-processor compiles against Spring
+// Boot 3 in a source set of its own. Its classes join `main`'s output, so the jar serves both.
+val boot3: SourceSet by sourceSets.creating {
+    compileClasspath += files(sourceSets.main.get().java.classesDirectory)
+}
+sourceSets.main.get().output.dir(boot3.java.classesDirectory)
+
+val boot3Test: SourceSet by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+
+val boot3TestTask = tasks.register<Test>("boot3Test") {
+    description = "Runs the Spring Boot 3 registration against Spring Boot 3."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = boot3Test.output.classesDirs
+    classpath = boot3Test.runtimeClasspath
+    useJUnitPlatform()
+}
+
+tasks.test { dependsOn(boot3TestTask) }
+
+tasks.named<Checkstyle>("checkstyleBoot3Test") {
+    configFile = rootProject.file("config/checkstyle/checkstyle-test.xml")
+}
+
+tasks.matching { it.name == "sourcesJar" }.configureEach { (this as Jar).from(boot3.allJava) }
+
 // Deliberately no Jackson dependency at runtime, declared or transitive-pinned: at runtime this
 // module only ever touches JSON through Spring's own `Binder`/`ObjectMapper`, so it automatically
 // follows whichever Jackson major version the app's own Spring Boot BOM resolves (2.x under Boot
@@ -32,4 +61,11 @@ dependencies {
     testImplementation(libs.jackson.databind)
     testCompileOnly(project(":terrace-config-processor"))
     testAnnotationProcessor(project(":terrace-config-processor"))
+    "boot3CompileOnly"(libs.spring.boot3)
+    "boot3TestImplementation"(libs.spring.boot3)
+    "boot3TestImplementation"(project(":terrace-config-core"))
+    "boot3TestImplementation"(platform(libs.junit.bom))
+    "boot3TestImplementation"("org.junit.jupiter:junit-jupiter")
+    "boot3TestImplementation"(libs.assertj.core)
+    "boot3TestRuntimeOnly"("org.junit.platform:junit-platform-launcher")
 }

@@ -242,6 +242,8 @@ binding, so this module adds only what Spring lacks.
   the front of the environment, so a mounted secret outranks an environment variable or a
   configuration file, the same precedence as the loader's `FileLayers`. It is registered through
   `META-INF/spring.factories`, because it has to run before `AutoConfiguration.imports` is read.
+  Spring Boot 3 and Spring Boot 4.2 share no `EnvironmentPostProcessor` interface, so the jar
+  registers a second, internal post-processor for Spring Boot 3, compiled in the `boot3` source set.
 - **`SpringDialect`** names the one divergence from the loader's `Dialect`. Spring's relaxed
   binding treats a single `_` as the environment's nesting separator (`MYAPP_GITHUB_TOKEN` binds
   `myapp.github.token`), where the loader uses `__` so a field name may contain an underscore.

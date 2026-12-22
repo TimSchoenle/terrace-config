@@ -30,6 +30,12 @@
       "matchFileNames": ["java/**/build.gradle.kts", "java/gradle/libs.versions.toml"],
       "matchDepTypes": ["test"],
       "groupName": "java test dependencies"
+    },
+    {
+      "description": "`terrace-config-spring-boot` compiles its Spring Boot 3 post-processor against `spring-boot` 3; Spring Boot 4.2 no longer has the interface.",
+      "matchManagers": ["gradle"],
+      "matchDepNames": ["org.springframework.boot:spring-boot"],
+      "allowedVersions": "<4"
     }
   ]
 }

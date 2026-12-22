@@ -1,2 +1,7 @@
-org.springframework.boot.env.EnvironmentPostProcessor=\
+# Spring Boot 4
+org.springframework.boot.EnvironmentPostProcessor=\
 de.timscho.config.spring.FileIndirectionEnvironmentPostProcessor
+
+# Spring Boot 3
+org.springframework.boot.env.EnvironmentPostProcessor=\
+de.timscho.config.spring.Boot3FileIndirectionEnvironmentPostProcessor
