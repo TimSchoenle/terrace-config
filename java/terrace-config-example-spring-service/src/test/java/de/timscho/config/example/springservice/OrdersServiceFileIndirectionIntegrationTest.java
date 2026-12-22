@@ -18,7 +18,7 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
 /**
  * {@link OrdersServiceApplication} booted for real: the one thing {@link
  * OrdersPropertiesBindingTest} cannot exercise, because {@code _FILE} indirection is an {@link
- * org.springframework.boot.env.EnvironmentPostProcessor}, and {@code ApplicationContextRunner}
+ * org.springframework.boot.EnvironmentPostProcessor}, and {@code ApplicationContextRunner}
  * never runs one: it builds a plain application context directly, the same shortcut {@code
  * FileIndirectionEnvironmentPostProcessorTest} takes from the other side, unit-testing the
  * post-processor itself against a bare {@code MockEnvironment} rather than a booted application.
