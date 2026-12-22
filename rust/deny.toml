@@ -37,6 +37,8 @@ deny = []
 # multi-line strings in this array: the pruning edits it line by line.
 skip = [
     { crate = "syn" },
+    # rustix takes windows-sys 0.101, errno and file-id older ones, and each brings its own windows-link.
+    { crate = "windows-link" },
     { crate = "windows-sys" },
 ]
 
