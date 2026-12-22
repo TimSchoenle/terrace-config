@@ -18,6 +18,8 @@ allow = [
     "CC0-1.0",
     "Unicode-3.0",
     "Zlib",
+    # xxhash-rust, which notify 9 requires.
+    "BSL-1.0",
 ]
 confidence-threshold = 0.93
 
