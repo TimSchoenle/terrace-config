@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.2](https://github.com/TimSchoenle/terrace-config/compare/v0.20.1...v0.20.2) (2026-12-22)
+
+
+### Dependencies
+
+* **deps:** update rust crate jsonschema to v0.66.0 ([#483](https://github.com/TimSchoenle/terrace-config/issues/483)) ([e553679](https://github.com/TimSchoenle/terrace-config/commit/e5536790206882920e48870543d5da1923e9ea35))
+* **deps:** update rust crate tokio to v1.54.2 ([#480](https://github.com/TimSchoenle/terrace-config/issues/480)) ([065e6fa](https://github.com/TimSchoenle/terrace-config/commit/065e6fa5959e316d267fa7b69f9466a4f78091c1))
+
 ## [0.20.1](https://github.com/TimSchoenle/terrace-config/compare/v0.20.0...v0.20.1) (2026-12-13)
 
 
