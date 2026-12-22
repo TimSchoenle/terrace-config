@@ -39,6 +39,9 @@ deny = []
 # multi-line strings in this array: the pruning edits it line by line.
 skip = [
     { crate = "syn" },
+    # rustix takes windows-sys 0.101, the rest of the graph 0.61, and each brings its own windows-link.
+    { crate = "windows-link" },
+    { crate = "windows-sys" },
 ]
 
 [sources]
