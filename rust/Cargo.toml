@@ -118,7 +118,7 @@ figment = { version = "=0.10.19", features = ["toml", "env", "test"] }
 jsonschema = { version = "=0.67.0", default-features = false }
 serde = { version = "=1.0.230", features = ["derive"] }
 secrecy = { version = "=0.10.3", features = ["serde"] }
-tokio = { version = "=1.54.2", features = ["macros", "rt-multi-thread", "time", "test-util"] }
+tokio = { version = "=1.55.0", features = ["macros", "rt-multi-thread", "time", "test-util"] }
 tokio-util = "=0.7.20"
 
 [lints]
