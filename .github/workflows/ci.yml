@@ -209,7 +209,7 @@ jobs:
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
-      - uses: TimSchoenle/actions/actions/rust/test@de616093f226522e616d8a332562ef486b46e597 # tag=actions-rust-test-v2.0.13
+      - uses: TimSchoenle/actions/actions/rust/test@6d3a21ef7d78ff5186a0e6adff94d5f73b5802b6 # tag=actions-rust-test-v2.0.14
         with:
           source_directory: rust
           # `--all-features` is what compiles the integration tests at all: they run inside
@@ -253,7 +253,7 @@ jobs:
         uses: ./.github/actions/install-oras # zizmor: ignore[self-repository] -- actionlint rejects the $/ syntax as an action without a ref.
         if: matrix.workspace == 'cli'
       - name: Run Coverage
-        uses: TimSchoenle/actions/actions/rust/coverage-codecov@de616093f226522e616d8a332562ef486b46e597 # tag=actions-rust-coverage-codecov-v2.1.13
+        uses: TimSchoenle/actions/actions/rust/coverage-codecov@6d3a21ef7d78ff5186a0e6adff94d5f73b5802b6 # tag=actions-rust-coverage-codecov-v2.1.14
         env:
           ORAS_BIN: ${{ steps.oras.outputs.path }}
         with:
@@ -360,7 +360,7 @@ jobs:
         with:
           toolchain: nightly
           components: clippy
-      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-fuzz
       - name: Replay the corpus
@@ -531,7 +531,7 @@ jobs:
           "$bin" --version
           echo "TERRACE_CONTRACT_BIN=$bin" >> "$GITHUB_ENV"
       - name: Run Coverage
-        uses: TimSchoenle/actions/actions/java-gradle/coverage-codecov@dae42664f547544b445d1a5cefea468bff76a7b2 # tag=actions-java-gradle-coverage-codecov-v1.2.4
+        uses: TimSchoenle/actions/actions/java-gradle/coverage-codecov@6d3a21ef7d78ff5186a0e6adff94d5f73b5802b6 # tag=actions-java-gradle-coverage-codecov-v1.2.5
         with:
           source_directory: java
           java_version: "25"
