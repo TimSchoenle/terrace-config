@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.15.2](https://github.com/TimSchoenle/terrace-config/compare/terrace-contract-v0.15.1...terrace-contract-v0.15.2) (2026-12-24)
+
+
+### Dependencies
+
+* **deps:** lock file maintenance ([#465](https://github.com/TimSchoenle/terrace-config/issues/465)) ([5761a71](https://github.com/TimSchoenle/terrace-config/commit/5761a71f16f29c6770b74d39f667392d3b138c62))
+* **deps:** update rust crate jsonschema to v0.66.0 ([#483](https://github.com/TimSchoenle/terrace-config/issues/483)) ([e553679](https://github.com/TimSchoenle/terrace-config/commit/e5536790206882920e48870543d5da1923e9ea35))
+* **deps:** update rust crate jsonschema to v0.67.0 ([#505](https://github.com/TimSchoenle/terrace-config/issues/505)) ([5f86cfd](https://github.com/TimSchoenle/terrace-config/commit/5f86cfdcba749ba5741d223ff69784210d332128))
+* **deps:** update rust crate tar to v0.4.47 ([#491](https://github.com/TimSchoenle/terrace-config/issues/491)) ([ab3f15b](https://github.com/TimSchoenle/terrace-config/commit/ab3f15bfb96b61e3ebb2b92c43afd3b893c07bdc))
+
 ## [0.15.1](https://github.com/TimSchoenle/terrace-config/compare/terrace-contract-v0.15.0...terrace-contract-v0.15.1) (2026-12-10)
 
 
