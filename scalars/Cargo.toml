@@ -27,7 +27,7 @@ time = ["serde", "dep:time"]
 [dependencies]
 serde = { version = "1", optional = true }
 # The tag every crate in a build names; see terrace-describe's README.
-terrace-describe = { git = "https://github.com/TimSchoenle/terrace-config", tag = "terrace-describe-v1.1.0", version = "1.1.0" }
+terrace-describe = { git = "https://github.com/TimSchoenle/terrace-config", tag = "terrace-describe-v1.1.1", version = "1.1.0" }
 time = { version = "0.3", default-features = false, optional = true }
 
 [dev-dependencies]
