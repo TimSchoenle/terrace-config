@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.20.3](https://github.com/TimSchoenle/terrace-config/compare/v0.20.2...v0.20.3) (2026-12-26)
+
+
+### Dependencies
+
+* **deps:** update notify to v9 and notify-debouncer-full to 0.8 ([#501](https://github.com/TimSchoenle/terrace-config/issues/501)) ([901e98a](https://github.com/TimSchoenle/terrace-config/commit/901e98a8aca6505c3c84109610adad27b79bf928))
+* **deps:** update rust crate jsonschema to v0.67.0 ([#505](https://github.com/TimSchoenle/terrace-config/issues/505)) ([5f86cfd](https://github.com/TimSchoenle/terrace-config/commit/5f86cfdcba749ba5741d223ff69784210d332128))
+* **deps:** update rust crate tokio to v1.55.0 ([#506](https://github.com/TimSchoenle/terrace-config/issues/506)) ([4439094](https://github.com/TimSchoenle/terrace-config/commit/4439094691fd169d62452db7c12e37b1bd2519e1))
+
 ## [0.20.2](https://github.com/TimSchoenle/terrace-config/compare/v0.20.1...v0.20.2) (2026-12-22)
 
 
