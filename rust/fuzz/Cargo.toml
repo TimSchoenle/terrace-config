@@ -46,7 +46,7 @@ serde_json = "1.0.157"
 # No `test` feature: the jail every oracle runs in comes from `terrace_config::testing` now, and
 # that feature pulls `figment/test` in for itself. What is left here is `figment::value::Value`,
 # which the oracles compare against.
-figment = { version = "0.10", features = ["toml", "env"] }
+figment = { version = "0.11", features = ["toml", "env"] }
 serde = { version = "1", features = ["derive"] }
 # The all-digit-password bug was a `SecretString` field refusing a `Value::Num`. Deserialising
 # into one is how a target notices that layer emitting parsed values again.
