@@ -36,6 +36,12 @@ env:
 jobs:
   rust:
     name: rust (orders-service)
+    # Skipped on the release App's release-please pull requests: the `release` job in
+    # ci.yml checks the one example file they change.
+    if: >-
+      !(startsWith(github.head_ref, 'release-please--')
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.id == 248313786)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -75,6 +81,12 @@ jobs:
   # image to the document this runner stamps from the same commit.
   java:
     name: java (${{ matrix.example }})
+    # Skipped on the release App's release-please pull requests: the `release` job in
+    # ci.yml checks the one example file they change.
+    if: >-
+      !(startsWith(github.head_ref, 'release-please--')
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.id == 248313786)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

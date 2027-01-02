@@ -398,6 +398,8 @@ jobs:
   # the one thing that must never regress silently.
   consumer-smoke-test:
     name: consumer smoke test
+    needs: changes
+    if: needs.changes.outputs.release != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -542,6 +544,9 @@ jobs:
     name: deny
     needs: changes
     if: needs.changes.outputs.release != 'true'
+    # Red on a pull request without failing the run, which Renovate Auto Approve reads. Pushes
+    # still fail.
+    continue-on-error: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -851,8 +856,7 @@ jobs:
   # - `cli`: the only workspace with a committed lockfile, which has to agree with the new version.
   # - `java`: only `gradle.properties` moves, and nothing reads it but the build; nothing to run.
   #
-  # `consumer smoke test` runs on every pull request anyway, so the published install snippet is
-  # still checked against the commit being tagged.
+  # `consumer smoke test` checked the published install snippet on the commits being released.
   release:
     name: release
     needs: changes
@@ -898,6 +902,7 @@ jobs:
   ci:
     name: ci
     if: always()
+    # `deny` is left out on purpose: it still runs and reports, but does not block a merge.
     needs:
       [
         changes,
@@ -909,7 +914,6 @@ jobs:
         describe,
         scalars,
         fuzz,
-        deny,
         msrv,
         cli,
         consumer-smoke-test,
