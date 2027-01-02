@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.3](https://github.com/TimSchoenle/terrace-config/compare/terrace-contract-v0.15.2...terrace-contract-v0.15.3) (2027-01-02)
+
+
+### Dependencies
+
+* **deps:** lock file maintenance ([#514](https://github.com/TimSchoenle/terrace-config/issues/514)) ([be61cc1](https://github.com/TimSchoenle/terrace-config/commit/be61cc1d841bdef238a065990eea6a29f3e67a2d))
+* **deps:** lock file maintenance ([#515](https://github.com/TimSchoenle/terrace-config/issues/515)) ([b5fd83b](https://github.com/TimSchoenle/terrace-config/commit/b5fd83b190e85ac5cc0c10b6f5dc2e35db8a5e11))
+* **deps:** update rust crate jsonschema to v0.68.0 ([#522](https://github.com/TimSchoenle/terrace-config/issues/522)) ([d58d46e](https://github.com/TimSchoenle/terrace-config/commit/d58d46e4e5a992d112d6b7b04bcf8dc0280e8ae6))
+* **deps:** update rust crate saphyr-parser to 0.5.0 ([#516](https://github.com/TimSchoenle/terrace-config/issues/516)) ([b0e3827](https://github.com/TimSchoenle/terrace-config/commit/b0e38279a0e2fba1f4c52da28a6d365e7f3ad3fe))
+* **deps:** update rust crate thiserror to v2.0.24 ([#511](https://github.com/TimSchoenle/terrace-config/issues/511)) ([3b63198](https://github.com/TimSchoenle/terrace-config/commit/3b63198aefdc2fcb1f719b0f023154f0bfd7ca53))
+* **deps:** update rust crate thiserror to v2.0.27 ([#524](https://github.com/TimSchoenle/terrace-config/issues/524)) ([e63f0b7](https://github.com/TimSchoenle/terrace-config/commit/e63f0b7227d337d094f00fcaca63b0f374876f21))
+
 ## [0.15.2](https://github.com/TimSchoenle/terrace-config/compare/terrace-contract-v0.15.1...terrace-contract-v0.15.2) (2026-12-24)
 
 
