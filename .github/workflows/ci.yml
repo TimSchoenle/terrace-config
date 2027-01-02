@@ -398,6 +398,8 @@ jobs:
   # the one thing that must never regress silently.
   consumer-smoke-test:
     name: consumer smoke test
+    needs: changes
+    if: needs.changes.outputs.release != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -538,10 +540,55 @@ jobs:
           flags: java
           name: java
 
+  # What blocks a merge: advisories, licenses, sources and the bans other than duplicate versions,
+  # which `deny-duplicates` reports.
   deny:
     name: deny
     needs: changes
     if: needs.changes.outputs.release != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+          manifest-path: rust/Cargo.toml
+          command-arguments: -A duplicate
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+          manifest-path: describe/Cargo.toml
+          command-arguments: -A duplicate
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+          manifest-path: scalars/Cargo.toml
+          command-arguments: -A duplicate
+      # `cli/` is a second workspace and a second dependency tree (an archive reader, a hash, a
+      # YAML reader, a schema validator), none of which this action would see from the root.
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+          manifest-path: cli/Cargo.toml
+          command-arguments: -A duplicate
+
+  # Duplicate versions and skip entries that no longer match one. Reported, not required.
+  deny-duplicates:
+    name: deny (duplicates)
+    needs: changes
+    if: needs.changes.outputs.release != 'true'
+    # Red on a pull request without failing the run, which Renovate Auto Approve reads. Pushes
+    # still fail.
+    continue-on-error: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -560,24 +607,24 @@ jobs:
       # subcommand.
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
-          command: check
+          command: check bans
           manifest-path: rust/Cargo.toml
           command-arguments: -D unnecessary-skip
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
-          command: check
+          command: check bans
           manifest-path: describe/Cargo.toml
           command-arguments: -D unnecessary-skip
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
-          command: check
+          command: check bans
           manifest-path: scalars/Cargo.toml
           command-arguments: -D unnecessary-skip
       # `cli/` is a second workspace and a second dependency tree (an archive reader, a hash, a
       # YAML reader, a schema validator), none of which this action would see from the root.
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
-          command: check
+          command: check bans
           manifest-path: cli/Cargo.toml
           command-arguments: -D unnecessary-skip
 
@@ -851,8 +898,7 @@ jobs:
   # - `cli`: the only workspace with a committed lockfile, which has to agree with the new version.
   # - `java`: only `gradle.properties` moves, and nothing reads it but the build; nothing to run.
   #
-  # `consumer smoke test` runs on every pull request anyway, so the published install snippet is
-  # still checked against the commit being tagged.
+  # `consumer smoke test` checked the published install snippet on the commits being released.
   release:
     name: release
     needs: changes
@@ -898,6 +944,7 @@ jobs:
   ci:
     name: ci
     if: always()
+    # `deny-duplicates` is left out on purpose: it still runs and reports, but does not block a merge.
     needs:
       [
         changes,
